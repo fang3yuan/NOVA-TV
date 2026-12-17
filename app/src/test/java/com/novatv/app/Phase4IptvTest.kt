@@ -128,7 +128,7 @@ class Phase4IptvTest {
     @Test
     fun liveTvViewModel_filtersByCategoryLanguageCountryFavoritesAndPreservesPlayingChannel() = runTest {
         val repo = FakeIptvRepository()
-        val vm = LiveTvViewModel(StubNetworkClient(), repo)
+        val vm = LiveTvViewModel(StubNetworkClient(), repo, testDispatcher)
         val collectJob = backgroundScope.launch { vm.uiState.collect() }
         advanceUntilIdle()
         withTimeout(5_000L) { vm.uiState.first { it.totalEnabledChannels == 3 } }

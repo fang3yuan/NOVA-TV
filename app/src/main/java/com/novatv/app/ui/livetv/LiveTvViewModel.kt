@@ -11,6 +11,7 @@ import com.novatv.app.data.model.LiveTvSidebarSection
 import com.novatv.app.data.repository.IptvRepository
 import com.novatv.app.network.NetworkClient
 import com.novatv.app.player.iptv.IptvChannelCurator
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -48,7 +49,8 @@ data class LiveTvUiState(
 
 class LiveTvViewModel(
     private val networkClient: NetworkClient,
-    private val iptvRepository: IptvRepository
+    private val iptvRepository: IptvRepository,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
 
     private val filterState = MutableStateFlow(FilterState())
@@ -157,7 +159,7 @@ class LiveTvViewModel(
             savedScrollIndex = filter.savedScrollIndex
         )
     }
-        .flowOn(Dispatchers.Default)
+        .flowOn(computeDispatcher)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000L),

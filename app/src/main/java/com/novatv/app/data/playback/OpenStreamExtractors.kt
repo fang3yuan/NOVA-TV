@@ -5,10 +5,19 @@ import com.novatv.app.data.model.FindAndPlayResult
 import com.novatv.app.data.model.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONObject
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 import java.net.URI
 import java.nio.charset.StandardCharsets
 import java.util.Base64
+
+/** Lenient string accessor (mirrors the old org.json optString semantics for primitives). */
+private fun JsonObject.optString(key: String): String =
+    (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
 
 /**
  * OpenStream-inspired Stream Resolution, Hoster Extraction, Range Verification & Resilience
@@ -226,7 +235,7 @@ object HosterExtractors {
             val step1 = String(Base64.getDecoder().decode(cleaned), StandardCharsets.UTF_8)
             val shifted = step1.map { (it.code - 3).toChar() }.reversed().joinToString("")
             val jsonStr = String(Base64.getDecoder().decode(shifted), StandardCharsets.UTF_8)
-            val obj = JSONObject(jsonStr)
+            val obj = Json.parseToJsonElement(jsonStr).jsonObject
             val candidate = obj.optString("source").ifBlank { obj.optString("direct_access_url") }
             candidate.takeIf { it.startsWith("http://") || it.startsWith("https://") }
         }.getOrNull()
@@ -301,11 +310,15 @@ object HosterExtractors {
                         .replace("&lt;", "<")
                         .replace("&gt;", ">")
                         .replace("&amp;", "&")
-                    val opts = JSONObject(unescaped)
-                    val flashvars = opts.optJSONObject("flashvars") ?: return@runCatching emptyList()
-                    val metaStr = flashvars.optString("metadata")
-                    val meta = if (metaStr.isNotBlank()) JSONObject(metaStr) else flashvars.optJSONObject("metadata")
-                        ?: return@runCatching emptyList()
+                    val opts = Json.parseToJsonElement(unescaped).jsonObject
+                    val flashvars = opts["flashvars"] as? JsonObject ?: return@runCatching emptyList()
+                    val metaElement = flashvars["metadata"]
+                    val meta: JsonObject = when {
+                        metaElement is JsonPrimitive && metaElement.contentOrNull.orEmpty().isNotBlank() ->
+                            Json.parseToJsonElement(metaElement.content).jsonObject
+                        metaElement is JsonObject -> metaElement
+                        else -> return@runCatching emptyList()
+                    }
                     val hls = meta.optString("hlsManifestUrl")
                     if (hls.startsWith("http")) {
                         return@runCatching listOf(
@@ -313,11 +326,11 @@ object HosterExtractors {
                         )
                     }
                     val order = listOf("mobile", "lowest", "low", "sd", "hd", "full")
-                    val videos = meta.optJSONArray("videos") ?: return@runCatching emptyList()
+                    val videos = meta["videos"] as? JsonArray ?: return@runCatching emptyList()
                     var bestUrl = ""
                     var bestScore = -1
-                    for (i in 0 until videos.length()) {
-                        val v = videos.optJSONObject(i) ?: continue
+                    for (element in videos) {
+                        val v = element as? JsonObject ?: continue
                         val u = v.optString("url")
                         val n = v.optString("name")
                         val idx = order.indexOf(n)
