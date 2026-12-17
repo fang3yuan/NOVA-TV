@@ -19,12 +19,12 @@ import com.novatv.app.network.NetworkClient
 import com.novatv.app.network.NetworkConfig
 import com.novatv.app.network.subtitles.CompatibleSubtitleAddonClient
 import com.novatv.app.network.subtitles.OpenSubtitlesApiService
-import com.novatv.app.network.subtitles.OpenSubtitlesAttributesDto
+import com.novatv.app.network.subtitles.OpenSubtitleAttributesDto
 import com.novatv.app.network.subtitles.OpenSubtitlesDownloadRequest
-import com.novatv.app.network.subtitles.OpenSubtitlesDownloadResponseDto
-import com.novatv.app.network.subtitles.OpenSubtitlesFileDto
-import com.novatv.app.network.subtitles.OpenSubtitlesItemDto
-import com.novatv.app.network.subtitles.OpenSubtitlesSearchResponseDto
+import com.novatv.app.network.subtitles.OpenSubtitlesDownloadResponse
+import com.novatv.app.network.subtitles.OpenSubtitleFileDto
+import com.novatv.app.network.subtitles.OpenSubtitleEntryDto
+import com.novatv.app.network.subtitles.OpenSubtitlesSearchResponse
 import com.novatv.app.network.tmdb.TmdbApiService
 import com.novatv.app.player.subtitles.SubtitleCueParser
 import kotlinx.coroutines.flow.Flow
@@ -190,20 +190,20 @@ class Phase3PlayerSubtitleTest {
     fun subtitleRepository_prioritizesArabicTracksWhenPreferArabicIsTrue() = runTest {
         val api = FakeOpenSubtitlesApi(
             listOf(
-                OpenSubtitlesItemDto(
+                OpenSubtitleEntryDto(
                     id = "1",
-                    attributes = OpenSubtitlesAttributesDto(
+                    attributes = OpenSubtitleAttributesDto(
                         language = "en",
                         release = "English.WEB",
-                        files = listOf(OpenSubtitlesFileDto(fileId = 10, fileName = "en.srt"))
+                        files = listOf(OpenSubtitleFileDto(fileId = 10, fileName = "en.srt"))
                     )
                 ),
-                OpenSubtitlesItemDto(
+                OpenSubtitleEntryDto(
                     id = "2",
-                    attributes = OpenSubtitlesAttributesDto(
+                    attributes = OpenSubtitleAttributesDto(
                         language = "ar",
                         release = "Arabic.WEB",
-                        files = listOf(OpenSubtitlesFileDto(fileId = 20, fileName = "ar.srt"))
+                        files = listOf(OpenSubtitleFileDto(fileId = 20, fileName = "ar.srt"))
                     )
                 )
             )
@@ -250,7 +250,7 @@ class Phase3PlayerSubtitleTest {
     }
 
     private class FakeOpenSubtitlesApi(
-        private val items: List<OpenSubtitlesItemDto>
+        private val items: List<OpenSubtitleEntryDto>
     ) : OpenSubtitlesApiService {
         override suspend fun searchSubtitles(
             tmdbId: Int?,
@@ -259,11 +259,11 @@ class Phase3PlayerSubtitleTest {
             type: String?,
             seasonNumber: Int?,
             episodeNumber: Int?
-        ): OpenSubtitlesSearchResponseDto = OpenSubtitlesSearchResponseDto(data = items)
+        ): OpenSubtitlesSearchResponse = OpenSubtitlesSearchResponse(data = items)
 
         override suspend fun requestDownloadLink(
             request: OpenSubtitlesDownloadRequest
-        ): OpenSubtitlesDownloadResponseDto = OpenSubtitlesDownloadResponseDto(
+        ): OpenSubtitlesDownloadResponse = OpenSubtitlesDownloadResponse(
             link = "https://subtitles.example.com/file_${request.fileId}.srt",
             fileName = "file_${request.fileId}.srt"
         )

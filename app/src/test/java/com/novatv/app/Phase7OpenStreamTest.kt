@@ -129,7 +129,7 @@ class Phase7OpenStreamTest {
         var now = 1_000L
         val cache = ResolvedStreamCache(ttlMs = 5_000L, maxEntries = 2, clockMs = { now })
         val req = CanonicalMediaRequest("movie_550", 550, mediaType = MediaType.MOVIE, title = "Fight Club")
-        val dummyResult = FindAndPlayResult(canonicalRequest = req)
+        val dummyResult = FindAndPlayResult(canonicalRequest = req, selectedSource = null, rankedSources = emptyList())
 
         cache.put("MOVIE|550|0x0", "AUTO", dummyResult)
         assertEquals(dummyResult, cache.get("MOVIE|550|0x0", "AUTO"))
