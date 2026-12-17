@@ -1,0 +1,8 @@
+{
+  "name": "Remix NOVA TV — Android TV Foundation",
+  "description": "Phase 1 Android TV foundation for NOVA TV with Jetpack Compose for TV, Material 3, D-pad navigation, and interactive TV preview.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
