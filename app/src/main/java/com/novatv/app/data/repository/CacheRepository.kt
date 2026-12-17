@@ -1,8 +1,6 @@
 package com.novatv.app.data.repository
 
 import com.novatv.app.data.local.NovaDao
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 data class NovaCacheSnapshot(
     val cachedCatalogCount: Int = 0,
@@ -22,27 +20,25 @@ class RoomCacheRepository(
     private val dao: NovaDao
 ) : CacheRepository {
 
-    override suspend fun getSnapshot(): NovaCacheSnapshot = withContext(Dispatchers.IO) {
-        NovaCacheSnapshot(
-            cachedCatalogCount = dao.getCachedCatalogCount(),
-            watchProgressCount = dao.getWatchProgressCount(),
-            recentlyViewedCount = dao.getRecentlyViewedCount()
-        )
-    }
+    override suspend fun getSnapshot(): NovaCacheSnapshot = NovaCacheSnapshot(
+        cachedCatalogCount = dao.getCachedCatalogCount(),
+        watchProgressCount = dao.getWatchProgressCount(),
+        recentlyViewedCount = dao.getRecentlyViewedCount()
+    )
 
-    override suspend fun clearCatalogCache() = withContext(Dispatchers.IO) {
+    override suspend fun clearCatalogCache() {
         dao.clearAllCatalogCache()
     }
 
-    override suspend fun clearWatchProgress() = withContext(Dispatchers.IO) {
+    override suspend fun clearWatchProgress() {
         dao.clearAllWatchProgress()
     }
 
-    override suspend fun clearRecentlyViewed() = withContext(Dispatchers.IO) {
+    override suspend fun clearRecentlyViewed() {
         dao.clearAllRecentlyViewed()
     }
 
-    override suspend fun clearAll() = withContext(Dispatchers.IO) {
+    override suspend fun clearAll() {
         dao.clearAllCatalogCache()
         dao.clearAllWatchProgress()
         dao.clearAllRecentlyViewed()

@@ -287,12 +287,14 @@ class FoundationUnitTest {
         val repo = FakeCatalogRepository(missingCredentials = true)
         val watchRepo = FakeWatchProgressRepository()
         val viewModel = HomeViewModel(repo, watchRepo)
+        val stateJob = backgroundScope.launch { viewModel.uiState.collect() }
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
         assertTrue(state.missingCredentials)
         assertTrue(state.trendingMovies.isEmpty())
         assertTrue(state.popularSeries.isEmpty())
+        stateJob.cancel()
     }
 
     @Test
@@ -314,6 +316,7 @@ class FoundationUnitTest {
             durationMs = 120_000L
         )
         val viewModel = HomeViewModel(repo, watchRepo)
+        val stateJob = backgroundScope.launch { viewModel.uiState.collect() }
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -323,6 +326,7 @@ class FoundationUnitTest {
         assertEquals("Action", state.recommendedCategories.first().name)
         assertEquals(1, state.continueWatching.size)
         assertEquals(45_000L, state.continueWatching.first().positionMs)
+        stateJob.cancel()
     }
 
     @Test
@@ -357,6 +361,7 @@ class FoundationUnitTest {
     fun mediaDetailViewModel_recordsRecentlyViewedAndLoadsSeasonEpisodes() = runTest {
         val repo = FakeCatalogRepository()
         val viewModel = MediaDetailViewModel(MediaType.SERIES, 202, repo)
+        val stateJob = backgroundScope.launch { viewModel.uiState.collect() }
         advanceUntilIdle()
 
         assertEquals(1, repo.recentFlow.value.size)
@@ -366,6 +371,7 @@ class FoundationUnitTest {
         viewModel.toggleFavorite()
         advanceUntilIdle()
         assertEquals(1, repo.favoritesFlow.value.size)
+        stateJob.cancel()
     }
 
     @Test

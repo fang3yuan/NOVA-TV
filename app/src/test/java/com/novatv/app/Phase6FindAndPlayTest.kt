@@ -3,6 +3,7 @@ package com.novatv.app
 import com.novatv.app.data.model.CanonicalMediaRequest
 import com.novatv.app.data.model.CatalogResult
 import com.novatv.app.data.model.EpisodeItem
+import com.novatv.app.data.model.ExternalSubtitleTrack
 import com.novatv.app.data.model.Genre
 import com.novatv.app.data.model.HdrProfile
 import com.novatv.app.data.model.IptvChannel
@@ -254,7 +255,15 @@ class Phase6FindAndPlayTest {
                             streamUrl = "https://cdn.example.com/film_4k.m3u8",
                             format = StreamFormat.HLS,
                             isAdaptive = true,
-                            resolution = VideoResolutionTier.UHD_4K
+                            resolution = VideoResolutionTier.UHD_4K,
+                            subtitles = listOf(
+                                ExternalSubtitleTrack(
+                                    id = "ar_fixture",
+                                    label = "Arabic",
+                                    languageCode = "ar",
+                                    url = "https://cdn.example.com/film_ar.srt"
+                                )
+                            )
                         )
                     )
                 )

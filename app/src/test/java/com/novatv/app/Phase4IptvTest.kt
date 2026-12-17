@@ -21,6 +21,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -129,12 +131,16 @@ class Phase4IptvTest {
         val vm = LiveTvViewModel(StubNetworkClient(), repo)
         val collectJob = backgroundScope.launch { vm.uiState.collect() }
         advanceUntilIdle()
+        withTimeout(5_000L) { vm.uiState.first { it.totalEnabledChannels == 3 } }
 
         assertEquals(3, vm.uiState.value.totalEnabledChannels)
 
         // Category filtering
         vm.selectCategory(IptvChannelCategory.SPORTS)
         advanceUntilIdle()
+        withTimeout(5_000L) {
+            vm.uiState.first { it.selectedCategory == IptvChannelCategory.SPORTS && it.filteredChannels.size == 1 }
+        }
         assertEquals(1, vm.uiState.value.filteredChannels.size)
         assertEquals("Sports Arena", vm.uiState.value.filteredChannels.first().name)
 
@@ -142,6 +148,7 @@ class Phase4IptvTest {
         vm.selectSidebarSection(LiveTvSidebarSection.ALL)
         vm.onSearchQueryChanged("NASA")
         advanceUntilIdle()
+        withTimeout(5_000L) { vm.uiState.first { it.searchQuery == "NASA" && it.filteredChannels.size == 1 } }
         assertEquals(1, vm.uiState.value.filteredChannels.size)
 
         vm.clearSecondaryFilters()
@@ -151,6 +158,7 @@ class Phase4IptvTest {
         vm.toggleChannelFavorite("ch_news")
         vm.markChannelPlaying("ch_news")
         advanceUntilIdle()
+        withTimeout(5_000L) { vm.uiState.first { it.currentlyPlayingChannelKey == "ch_news" } }
         assertEquals("ch_news", vm.uiState.value.currentlyPlayingChannelKey)
 
         vm.selectSidebarSection(LiveTvSidebarSection.FAVORITES)

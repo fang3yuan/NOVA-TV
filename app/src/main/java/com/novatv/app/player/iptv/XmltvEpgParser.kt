@@ -1,10 +1,12 @@
 package com.novatv.app.player.iptv
 
 import com.novatv.app.data.model.EpgProgram
-import org.xmlpull.v1.XmlPullParser
-import org.xmlpull.v1.XmlPullParserFactory
+import org.xml.sax.Attributes
+import org.xml.sax.InputSource
+import org.xml.sax.helpers.DefaultHandler
 import java.io.Reader
 import java.io.StringReader
+import javax.xml.parsers.SAXParserFactory
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -30,77 +32,66 @@ object XmltvEpgParser {
         reader: Reader,
         nowEpochMs: Long = System.currentTimeMillis()
     ): Map<String, EpgProgram> {
-        val factory = XmlPullParserFactory.newInstance().apply {
-            isNamespaceAware = false
-        }
-        val parser = factory.newPullParser()
-        parser.setInput(reader)
-
-        val currentByChannel = HashMap<String, EpgProgram>()
+        val currentByChannel = LinkedHashMap<String, EpgProgram>()
         var parsedCount = 0
 
-        var eventType = parser.eventType
-        var activeChannelId: String? = null
-        var activeStartMs: Long? = null
-        var activeEndMs: Long? = null
-        var activeTitle = ""
-        var activeDesc = ""
-        var currentTag: String? = null
+        val handler = object : DefaultHandler() {
+            private var channelId: String? = null
+            private var startMs: Long? = null
+            private var endMs: Long? = null
+            private var title = StringBuilder()
+            private var description = StringBuilder()
+            private var activeText: StringBuilder? = null
 
-        while (eventType != XmlPullParser.END_DOCUMENT && parsedCount < MAX_PARSED_PROGRAMS) {
-            when (eventType) {
-                XmlPullParser.START_TAG -> {
-                    currentTag = parser.name?.lowercase(Locale.US)
-                    if (currentTag == "programme") {
-                        activeChannelId = parser.getAttributeValue(null, "channel")?.trim()
-                        activeStartMs = parseXmltvTimestamp(parser.getAttributeValue(null, "start"))
-                        activeEndMs = parseXmltvTimestamp(parser.getAttributeValue(null, "stop"))
-                        activeTitle = ""
-                        activeDesc = ""
+            override fun startElement(uri: String?, localName: String?, qName: String?, attributes: Attributes?) {
+                when ((localName?.takeIf { it.isNotBlank() } ?: qName.orEmpty()).lowercase(Locale.US)) {
+                    "programme" -> {
+                        channelId = attributes?.getValue("channel")?.trim()
+                        startMs = parseXmltvTimestamp(attributes?.getValue("start"))
+                        endMs = parseXmltvTimestamp(attributes?.getValue("stop"))
+                        title = StringBuilder()
+                        description = StringBuilder()
+                        activeText = null
                     }
-                }
-
-                XmlPullParser.TEXT -> {
-                    if (activeChannelId != null) {
-                        val txt = parser.text.orEmpty().trim()
-                        if (txt.isNotEmpty()) {
-                            when (currentTag) {
-                                "title" -> if (activeTitle.isEmpty()) activeTitle = txt
-                                "desc" -> if (activeDesc.isEmpty()) activeDesc = txt
-                            }
-                        }
-                    }
-                }
-
-                XmlPullParser.END_TAG -> {
-                    if (parser.name.equals("programme", ignoreCase = true)) {
-                        val channelId = activeChannelId
-                        val start = activeStartMs
-                        val end = activeEndMs
-                        if (!channelId.isNullOrBlank() && start != null && end != null && activeTitle.isNotBlank()) {
-                            if (nowEpochMs in start..end) {
-                                currentByChannel[channelId] = EpgProgram(
-                                    channelTvgId = channelId,
-                                    title = activeTitle,
-                                    description = activeDesc,
-                                    startEpochMs = start,
-                                    endEpochMs = end
-                                )
-                            }
-                            parsedCount++
-                        }
-                        activeChannelId = null
-                        activeStartMs = null
-                        activeEndMs = null
-                        activeTitle = ""
-                        activeDesc = ""
-                    }
-                    currentTag = null
+                    "title" -> if (channelId != null) activeText = title
+                    "desc" -> if (channelId != null) activeText = description
                 }
             }
-            eventType = parser.next()
+
+            override fun characters(ch: CharArray, start: Int, length: Int) {
+                activeText?.append(ch, start, length)
+            }
+
+            override fun endElement(uri: String?, localName: String?, qName: String?) {
+                val tag = (localName?.takeIf { it.isNotBlank() } ?: qName.orEmpty()).lowercase(Locale.US)
+                if (tag == "title" || tag == "desc") activeText = null
+                if (tag == "programme") {
+                    val id = channelId
+                    val start = startMs
+                    val end = endMs
+                    val cleanTitle = title.toString().trim()
+                    if (!id.isNullOrBlank() && start != null && end != null && end >= start && cleanTitle.isNotBlank()) {
+                        if (nowEpochMs in start..end) {
+                            currentByChannel[id] = EpgProgram(
+                                channelTvgId = id,
+                                title = cleanTitle,
+                                description = description.toString().trim(),
+                                startEpochMs = start,
+                                endEpochMs = end
+                            )
+                        }
+                        parsedCount++
+                    }
+                    channelId = null
+                    startMs = null
+                    endMs = null
+                    activeText = null
+                }
+            }
         }
 
+        val parser = SAXParserFactory.newInstance().apply { isNamespaceAware = false }.newSAXParser()
+        parser.parse(InputSource(reader), handler)
         return currentByChannel
     }
 

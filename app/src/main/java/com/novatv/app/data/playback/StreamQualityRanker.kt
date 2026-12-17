@@ -123,7 +123,7 @@ object StreamQualityRanker {
         // 5. Native ExoPlayer direct stream priority above Cloud Web Embed routes + remembered provider boost
         val isEmbedSource = candidate.isEmbed || candidate.sourceType == com.novatv.app.data.model.StreamSourceType.WEB_EMBED
         if (!isEmbedSource) {
-            score += 1200
+            score += 2500
         } else {
             notes += "Cloud Web Embed"
         }

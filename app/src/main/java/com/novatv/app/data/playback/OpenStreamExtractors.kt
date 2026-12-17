@@ -270,8 +270,10 @@ object HosterExtractors {
                         return listOf(ExtractedHosterStream(decoded, family, decoded.contains(".m3u8"), defaultHeaders))
                     }
                 }
-                val tagPayload = Regex("""<script type="application/json">\s*\["?([\s\S]*?)"?\]\s*</script>""")
-                    .find(html)?.groupValues?.getOrNull(1)
+                val tagPayload = Regex(
+                    """<script[^>]*type=["']application/json["'][^>]*>\s*\[\s*["']([^"']+)["']\s*]\s*</script>""",
+                    RegexOption.IGNORE_CASE
+                ).find(html)?.groupValues?.getOrNull(1)
                 val decoded = tagPayload?.let(::decodeVoePayload) ?: return emptyList()
                 listOf(ExtractedHosterStream(decoded, family, decoded.contains(".m3u8"), defaultHeaders))
             }

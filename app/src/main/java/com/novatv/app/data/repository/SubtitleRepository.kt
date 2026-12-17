@@ -76,9 +76,10 @@ class RemoteSubtitleRepository(
                     episodeNumber = episodeNumber
                 )
 
-                val candidateEntries = response.data.filter { entry ->
-                    !preferArabic || entry.attributes.language.startsWith("ar", ignoreCase = true)
-                }.take(5)
+                // Preference means rank Arabic first, not hide every non-Arabic fallback.
+                val candidateEntries = response.data
+                    .sortedByDescending { it.attributes.language.startsWith("ar", ignoreCase = true) }
+                    .take(5)
                 for (entry in candidateEntries) {
                     val file = entry.attributes.files.firstOrNull() ?: continue
                     val download = openSubtitlesApi.requestDownloadLink(

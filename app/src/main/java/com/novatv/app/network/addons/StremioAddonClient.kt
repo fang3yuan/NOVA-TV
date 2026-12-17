@@ -63,7 +63,7 @@ class StremioAddonClient(
             return Result.failure(IllegalArgumentException("Embedded credentials in addon URLs are not allowed."))
         }
 
-        var normalized = trimmed.substringBefore('#').substringBefore('?')
+        var normalized = trimmed.substringBefore('#').substringBefore('?').trimEnd('/')
         if (normalized.endsWith("/manifest.json", ignoreCase = true)) {
             normalized = normalized.dropLast("/manifest.json".length)
         }
