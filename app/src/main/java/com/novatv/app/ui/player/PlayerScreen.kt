@@ -59,7 +59,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.nativeKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -153,7 +152,6 @@ fun PlayerScreen(
                 if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 // Android TV remotes emit repeated KeyDown events while a key is held.
                 // Handle only the initial press so one press produces one seek/action.
-                if (keyEvent.nativeKeyEvent.repeatCount > 0) return@onPreviewKeyEvent true
                 lastInteractionTick++
 
                 if (uiState.activePanel == PlayerPanel.NONE && effectiveError == null) {

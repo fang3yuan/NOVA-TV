@@ -63,7 +63,7 @@ import androidx.tv.material3.SwitchDefaults
 import androidx.tv.material3.Text
 import com.novatv.app.core.theme.NovaColors
 import com.novatv.app.core.ui.NovaAccentTag
-import com.novatv.app.core.ui.NovaLogo
+import com.novatv.app.core.ui.NovaBrandMark
 import com.novatv.app.core.ui.NovaPrimaryButton
 import com.novatv.app.core.ui.NovaSecondaryButton
 import com.novatv.app.data.model.InstalledAddon
@@ -802,7 +802,7 @@ fun SettingsScreen(
                                     modifier = Modifier.padding(28.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    NovaLogo()
+                                    NovaBrandMark()
                                     Text(
                                         text = "نوفا TV · تجربة سينما وبث تلفزيوني",
                                         style = MaterialTheme.typography.titleLarge,

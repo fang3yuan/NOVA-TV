@@ -217,7 +217,7 @@ class SecureXtreamRepository(
 
         val entities = liveChannels.mapIndexed { index, ch ->
             val fingerprint = M3uPlaylistParser.normalizeStreamFingerprint(ch.streamUrl)
-            val category = IptvChannelCategory.fromGroupAndName(ch.categoryName, ch.name)
+            val category = IptvChannelCategory.fromRaw(ch.categoryName, ch.name)
             IptvChannelEntity(
                 channelKey = "${XTREAM_LIVE_SOURCE_ID}::$fingerprint",
                 sourceId = XTREAM_LIVE_SOURCE_ID,

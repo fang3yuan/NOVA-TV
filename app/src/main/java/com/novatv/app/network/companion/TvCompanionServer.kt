@@ -192,7 +192,7 @@ class TvCompanionServer(
 
                 "/addon" -> {
                     val url = form["url"].orEmpty().trim()
-                    addonRepository.installAddon(url).fold(
+                    addonRepository.addAddon(url).fold(
                         onSuccess = { addon ->
                             val msg = "Installed addon: ${addon.name} v${addon.version}."
                             _state.value = _state.value.copy(lastSyncedNote = msg)
