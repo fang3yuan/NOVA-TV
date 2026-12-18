@@ -2,10 +2,11 @@ package com.novatv.app.ui
 
 import android.app.Activity
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -38,16 +40,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import androidx.tv.material3.Border
 import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
-import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import androidx.tv.material3.rememberDrawerState
 import com.novatv.app.core.navigation.NovaDestination
 import com.novatv.app.core.navigation.NovaRoutes
 import com.novatv.app.core.theme.NovaColors
+import com.novatv.app.core.ui.NovaGlassModalContainer
 import com.novatv.app.core.ui.NovaNavigationScaffold
 import com.novatv.app.core.ui.NovaPrimaryButton
 import com.novatv.app.core.ui.NovaSecondaryButton
@@ -57,6 +57,7 @@ import com.novatv.app.data.model.MediaType
 import com.novatv.app.data.model.PlayerLaunchRequest
 import com.novatv.app.data.model.WatchProgressItem
 import com.novatv.app.di.AppContainer
+import com.novatv.app.startup.StartupPhase
 import com.novatv.app.ui.detail.MediaDetailScreen
 import com.novatv.app.ui.detail.MediaDetailViewModel
 import com.novatv.app.ui.home.HomeScreen
@@ -73,10 +74,14 @@ import com.novatv.app.ui.search.SearchScreen
 import com.novatv.app.ui.search.SearchViewModel
 import com.novatv.app.ui.settings.SettingsScreen
 import com.novatv.app.ui.settings.SettingsViewModel
+import com.novatv.app.ui.startup.NovaCinematicIntroOverlay
+
+private val HomeSettleEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 /**
- * Root NOVA TV composable orchestrating the navigation rail, top-level destinations,
- * Media Detail routes, D-pad focus handoff, and Android TV Back button behavior.
+ * Root NOVA TV composable orchestrating the cinematic startup sequence,
+ * translucent navigation scaffold, destinations, D-pad focus handoff,
+ * and Android TV Back button behavior.
  */
 @Composable
 fun NovaTvApp(
@@ -91,6 +96,11 @@ fun NovaTvApp(
     val currentDestination = NovaDestination.fromRoute(currentRoute)
 
     val preferences by appContainer.foundationRepository.preferences.collectAsStateWithLifecycle()
+    val startupState by appContainer.startupCoordinator.uiState.collectAsStateWithLifecycle()
+    val isStartupActive = startupState.phase != StartupPhase.COMPLETED
+    val isStartupRevealing =
+        startupState.phase == StartupPhase.TRANSITIONING || startupState.phase == StartupPhase.COMPLETED
+
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
     val railFocusRequesters = remember {
@@ -107,6 +117,11 @@ fun NovaTvApp(
     var showExitDialog by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
+
+    // Ensure background local initialization runs even if NovaTvApp is hosted directly in tests.
+    LaunchedEffect(appContainer) {
+        appContainer.beginStartupInitialization()
+    }
 
     fun navigateTo(destination: NovaDestination, focusContent: Boolean = true) {
         if (isFullscreenOverlayRoute || destination != currentDestination) {
@@ -128,10 +143,25 @@ fun NovaTvApp(
     }
 
     fun launchPlayer(request: PlayerLaunchRequest) {
+        if (request.streamUrl.isBlank()) return
         activePlayerRequest = request
+        activeLiveChannelKey = if (request.isLiveStream) request.liveChannelKey else null
         drawerState.setValue(DrawerValue.Closed)
-        navController.navigate(NovaRoutes.PLAYER) {
-            launchSingleTop = true
+        if (currentRoute != NovaRoutes.PLAYER) {
+            navController.navigate(NovaRoutes.PLAYER) {
+                launchSingleTop = true
+            }
+        }
+    }
+
+    var wasInPlayerRoute by remember { mutableStateOf(false) }
+    LaunchedEffect(isPlayerRoute) {
+        if (isPlayerRoute) {
+            wasInPlayerRoute = true
+        } else if (wasInPlayerRoute) {
+            wasInPlayerRoute = false
+            activeLiveChannelKey = null
+            activePlayerRequest = null
         }
     }
 
@@ -153,14 +183,15 @@ fun NovaTvApp(
         )
     }
 
-    LaunchedEffect(Unit) {
-        if (preferences.autoFocusNavRail) {
+    // Hand initial D-pad focus to the rail or Home only after startup dissolve finishes
+    LaunchedEffect(isStartupActive) {
+        if (!isStartupActive && preferences.autoFocusNavRail) {
             drawerState.setValue(DrawerValue.Open)
             runCatching { railFocusRequesters[NovaDestination.HOME]?.requestFocus() }
         }
     }
 
-    BackHandler {
+    BackHandler(enabled = !isStartupActive) {
         when {
             showExitDialog -> {
                 showExitDialog = false
@@ -184,6 +215,14 @@ fun NovaTvApp(
     }
 
     val transitionDuration = if (preferences.reducedMotion) 0 else 180
+    val homeScale by animateFloatAsState(
+        targetValue = if (isStartupRevealing || preferences.reducedMotion) 1f else 0.985f,
+        animationSpec = tween(
+            durationMillis = if (preferences.reducedMotion) 0 else 1050,
+            easing = HomeSettleEasing
+        ),
+        label = "homeRevealScale"
+    )
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Box(
@@ -191,162 +230,199 @@ fun NovaTvApp(
                 .fillMaxSize()
                 .background(NovaColors.Obsidian)
         ) {
-            val navHostContent: @Composable () -> Unit = {
-                NavHost(
-                    navController = navController,
-                    startDestination = NovaDestination.HOME.route,
-                    enterTransition = { fadeIn(animationSpec = tween(transitionDuration)) },
-                    exitTransition = { fadeOut(animationSpec = tween(transitionDuration)) }
-                ) {
-                    composable(NovaDestination.HOME.route) {
-                        val homeViewModel: HomeViewModel = viewModel(factory = appContainer.viewModelFactory)
-                        HomeScreen(
-                            viewModel = homeViewModel,
-                            initialFocusRequester = screenFocusRequesters.getValue(NovaDestination.HOME),
-                            shouldRequestInitialFocus = focusContentSignal && currentDestination == NovaDestination.HOME,
-                            onNavigateTo = { target -> navigateTo(target, focusContent = true) },
-                            onMediaSelected = ::openMediaDetails,
-                            onGenreSelected = { genre ->
-                                pendingGenreForMovies = genre
-                                navigateTo(NovaDestination.MOVIES, focusContent = true)
-                            },
-                            onResumeWatchItem = ::resumeWatchProgress
-                        )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = homeScale
+                        scaleY = homeScale
                     }
-
-                composable(NovaDestination.SEARCH.route) {
-                    val searchViewModel: SearchViewModel = viewModel(factory = appContainer.viewModelFactory)
-                    SearchScreen(
-                        viewModel = searchViewModel,
-                        initialFocusRequester = screenFocusRequesters.getValue(NovaDestination.SEARCH),
-                        shouldRequestInitialFocus = focusContentSignal && currentDestination == NovaDestination.SEARCH,
-                        onNavigateTo = { target -> navigateTo(target, focusContent = true) },
-                        onMediaSelected = ::openMediaDetails
-                    )
-                }
-
-                composable(NovaDestination.LIVE_TV.route) {
-                    val liveTvViewModel: LiveTvViewModel = viewModel(factory = appContainer.viewModelFactory)
-                    LaunchedEffect(activeLiveChannelKey) {
-                        activeLiveChannelKey?.let { key ->
-                            liveTvViewModel.markChannelPlaying(key)
-                        }
-                    }
-                    LiveTvScreen(
-                        viewModel = liveTvViewModel,
-                        initialFocusRequester = screenFocusRequesters.getValue(NovaDestination.LIVE_TV),
-                        shouldRequestInitialFocus = focusContentSignal && currentDestination == NovaDestination.LIVE_TV,
-                        onNavigateTo = { target -> navigateTo(target, focusContent = true) },
-                        onPlayChannel = { request ->
-                            activeLiveChannelKey = request.liveChannelKey
-                            launchPlayer(request)
-                        }
-                    )
-                }
-
-                composable(NovaDestination.MOVIES.route) {
-                    val moviesViewModel: MoviesViewModel = viewModel(factory = appContainer.viewModelFactory)
-                    LaunchedEffect(pendingGenreForMovies) {
-                        pendingGenreForMovies?.let { genre ->
-                            moviesViewModel.openWithGenre(genre)
-                            pendingGenreForMovies = null
-                        }
-                    }
-                    MoviesScreen(
-                        viewModel = moviesViewModel,
-                        initialFocusRequester = screenFocusRequesters.getValue(NovaDestination.MOVIES),
-                        shouldRequestInitialFocus = focusContentSignal && currentDestination == NovaDestination.MOVIES,
-                        onNavigateTo = { target -> navigateTo(target, focusContent = true) },
-                        onMediaSelected = ::openMediaDetails,
-                        onPlayRequest = ::launchPlayer
-                    )
-                }
-
-                composable(NovaDestination.MY_LIST.route) {
-                    val myListViewModel: MyListViewModel = viewModel(factory = appContainer.viewModelFactory)
-                    MyListScreen(
-                        viewModel = myListViewModel,
-                        initialFocusRequester = screenFocusRequesters.getValue(NovaDestination.MY_LIST),
-                        shouldRequestInitialFocus = focusContentSignal && currentDestination == NovaDestination.MY_LIST,
-                        onNavigateTo = { target -> navigateTo(target, focusContent = true) },
-                        onMediaSelected = ::openMediaDetails
-                    )
-                }
-
-                composable(NovaDestination.SETTINGS.route) {
-                    val settingsViewModel: SettingsViewModel = viewModel(factory = appContainer.viewModelFactory)
-                    SettingsScreen(
-                        viewModel = settingsViewModel,
-                        initialFocusRequester = screenFocusRequesters.getValue(NovaDestination.SETTINGS),
-                        shouldRequestInitialFocus = focusContentSignal && currentDestination == NovaDestination.SETTINGS,
-                        onOpenLiveTv = { navigateTo(NovaDestination.LIVE_TV, focusContent = true) }
-                    )
-                }
-
-                composable(
-                    route = NovaRoutes.MEDIA_DETAIL_PATTERN,
-                    arguments = listOf(
-                        navArgument("mediaType") { type = NavType.StringType },
-                        navArgument("mediaId") { type = NavType.IntType }
-                    )
-                ) { entry ->
-                    val mediaType = MediaType.fromRoute(entry.arguments?.getString("mediaType"))
-                    val mediaId = entry.arguments?.getInt("mediaId") ?: 0
-                    val detailViewModel: MediaDetailViewModel = viewModel(
-                        key = "detail_${mediaType.routeValue}_$mediaId",
-                        factory = appContainer.mediaDetailViewModelFactory(mediaType, mediaId)
-                    )
-                    MediaDetailScreen(
-                        viewModel = detailViewModel,
-                        onBack = { navController.popBackStack() },
-                        onOpenSettings = { navigateTo(NovaDestination.SETTINGS, focusContent = true) },
-                        onPlay = ::launchPlayer
-                    )
-                }
-
-                composable(NovaRoutes.PLAYER) {
-                    val request = activePlayerRequest
-                    if (request == null) {
-                        LaunchedEffect(Unit) {
-                            navController.popBackStack()
-                        }
-                    } else {
-                        val playerViewModel: PlayerViewModel = viewModel(
-                            key = "player_${request.mediaKey}_${request.streamUrl}",
-                            factory = appContainer.playerViewModelFactory(
-                                request = request,
-                                onLiveChannelChanged = { channelKey -> activeLiveChannelKey = channelKey }
+            ) {
+                val navHostContent: @Composable () -> Unit = {
+                    NavHost(
+                        navController = navController,
+                        startDestination = NovaDestination.HOME.route,
+                        enterTransition = { fadeIn(animationSpec = tween(transitionDuration)) },
+                        exitTransition = { fadeOut(animationSpec = tween(transitionDuration)) }
+                    ) {
+                        composable(NovaDestination.HOME.route) {
+                            val homeViewModel: HomeViewModel = viewModel(factory = appContainer.viewModelFactory)
+                            HomeScreen(
+                                viewModel = homeViewModel,
+                                initialFocusRequester = screenFocusRequesters.getValue(NovaDestination.HOME),
+                                shouldRequestInitialFocus = !isStartupActive &&
+                                    focusContentSignal &&
+                                    currentDestination == NovaDestination.HOME,
+                                onNavigateTo = { target -> navigateTo(target, focusContent = true) },
+                                onMediaSelected = ::openMediaDetails,
+                                onGenreSelected = { genre ->
+                                    pendingGenreForMovies = genre
+                                    navigateTo(NovaDestination.MOVIES, focusContent = true)
+                                },
+                                onResumeWatchItem = ::resumeWatchProgress,
+                                onPlayRequest = ::launchPlayer
                             )
-                        )
-                        PlayerScreen(
-                            viewModel = playerViewModel,
-                            onExit = { navController.popBackStack() }
-                        )
+                        }
+
+                        composable(NovaDestination.SEARCH.route) {
+                            val searchViewModel: SearchViewModel = viewModel(factory = appContainer.viewModelFactory)
+                            SearchScreen(
+                                viewModel = searchViewModel,
+                                initialFocusRequester = screenFocusRequesters.getValue(NovaDestination.SEARCH),
+                                shouldRequestInitialFocus = !isStartupActive &&
+                                    focusContentSignal &&
+                                    currentDestination == NovaDestination.SEARCH,
+                                onNavigateTo = { target -> navigateTo(target, focusContent = true) },
+                                onMediaSelected = ::openMediaDetails
+                            )
+                        }
+
+                        composable(NovaDestination.LIVE_TV.route) {
+                            val liveTvViewModel: LiveTvViewModel = viewModel(factory = appContainer.viewModelFactory)
+                            LaunchedEffect(activeLiveChannelKey) {
+                                liveTvViewModel.markChannelPlaying(activeLiveChannelKey)
+                            }
+                            LiveTvScreen(
+                                viewModel = liveTvViewModel,
+                                initialFocusRequester = screenFocusRequesters.getValue(NovaDestination.LIVE_TV),
+                                shouldRequestInitialFocus = !isStartupActive &&
+                                    focusContentSignal &&
+                                    currentDestination == NovaDestination.LIVE_TV,
+                                onNavigateTo = { target -> navigateTo(target, focusContent = true) },
+                                onPlayChannel = { request ->
+                                    launchPlayer(request)
+                                }
+                            )
+                        }
+
+                        composable(NovaDestination.MOVIES.route) {
+                            val moviesViewModel: MoviesViewModel = viewModel(factory = appContainer.viewModelFactory)
+                            LaunchedEffect(pendingGenreForMovies) {
+                                pendingGenreForMovies?.let { genre ->
+                                    moviesViewModel.openWithGenre(genre)
+                                    pendingGenreForMovies = null
+                                }
+                            }
+                            MoviesScreen(
+                                viewModel = moviesViewModel,
+                                initialFocusRequester = screenFocusRequesters.getValue(NovaDestination.MOVIES),
+                                shouldRequestInitialFocus = !isStartupActive &&
+                                    focusContentSignal &&
+                                    currentDestination == NovaDestination.MOVIES,
+                                onNavigateTo = { target -> navigateTo(target, focusContent = true) },
+                                onMediaSelected = ::openMediaDetails,
+                                onPlayRequest = ::launchPlayer
+                            )
+                        }
+
+                        composable(NovaDestination.MY_LIST.route) {
+                            val myListViewModel: MyListViewModel = viewModel(factory = appContainer.viewModelFactory)
+                            MyListScreen(
+                                viewModel = myListViewModel,
+                                initialFocusRequester = screenFocusRequesters.getValue(NovaDestination.MY_LIST),
+                                shouldRequestInitialFocus = !isStartupActive &&
+                                    focusContentSignal &&
+                                    currentDestination == NovaDestination.MY_LIST,
+                                onNavigateTo = { target -> navigateTo(target, focusContent = true) },
+                                onMediaSelected = ::openMediaDetails
+                            )
+                        }
+
+                        composable(NovaDestination.SETTINGS.route) {
+                            val settingsViewModel: SettingsViewModel = viewModel(factory = appContainer.viewModelFactory)
+                            SettingsScreen(
+                                viewModel = settingsViewModel,
+                                initialFocusRequester = screenFocusRequesters.getValue(NovaDestination.SETTINGS),
+                                shouldRequestInitialFocus = !isStartupActive &&
+                                    focusContentSignal &&
+                                    currentDestination == NovaDestination.SETTINGS,
+                                onOpenLiveTv = { navigateTo(NovaDestination.LIVE_TV, focusContent = true) }
+                            )
+                        }
+
+                        composable(
+                            route = NovaRoutes.MEDIA_DETAIL_PATTERN,
+                            arguments = listOf(
+                                navArgument("mediaType") { type = NavType.StringType },
+                                navArgument("mediaId") { type = NavType.IntType }
+                            )
+                        ) { entry ->
+                            val mediaType = MediaType.fromRoute(entry.arguments?.getString("mediaType"))
+                            val mediaId = entry.arguments?.getInt("mediaId") ?: 0
+                            val detailViewModel: MediaDetailViewModel = viewModel(
+                                key = "detail_${mediaType.routeValue}_$mediaId",
+                                factory = appContainer.mediaDetailViewModelFactory(mediaType, mediaId)
+                            )
+                            MediaDetailScreen(
+                                viewModel = detailViewModel,
+                                onBack = { navController.popBackStack() },
+                                onOpenSettings = { navigateTo(NovaDestination.SETTINGS, focusContent = true) },
+                                onPlay = ::launchPlayer
+                            )
+                        }
+
+                        composable(NovaRoutes.PLAYER) {
+                            val request = activePlayerRequest
+                            if (request == null || request.streamUrl.isBlank()) {
+                                LaunchedEffect(Unit) {
+                                    activeLiveChannelKey = null
+                                    activePlayerRequest = null
+                                    navController.popBackStack()
+                                }
+                            } else {
+                                val playerViewModel: PlayerViewModel = viewModel(
+                                    key = "player_${request.mediaKey}_${request.streamUrl}",
+                                    factory = appContainer.playerViewModelFactory(
+                                        request = request,
+                                        onLiveChannelChanged = { channelKey -> activeLiveChannelKey = channelKey }
+                                    )
+                                )
+                                PlayerScreen(
+                                    viewModel = playerViewModel,
+                                    onExit = {
+                                        activeLiveChannelKey = null
+                                        activePlayerRequest = null
+                                        navController.popBackStack()
+                                    }
+                                )
+                            }
+                        }
                     }
+                }
+
+                if (isFullscreenOverlayRoute) {
+                    navHostContent()
+                } else {
+                    NovaNavigationScaffold(
+                        selectedDestination = currentDestination,
+                        onDestinationSelected = { destination ->
+                            navigateTo(destination, focusContent = true)
+                        },
+                        railFocusRequesters = railFocusRequesters,
+                        drawerState = drawerState,
+                        content = navHostContent
+                    )
+                }
+
+                if (showExitDialog) {
+                    ExitConfirmationOverlay(
+                        onStay = { showExitDialog = false },
+                        onExit = { (context as? Activity)?.finish() }
+                    )
                 }
             }
-        }
 
-        if (isFullscreenOverlayRoute) {
-            navHostContent()
-        } else {
-            NovaNavigationScaffold(
-                selectedDestination = currentDestination,
-                onDestinationSelected = { destination ->
-                    navigateTo(destination, focusContent = true)
-                },
-                railFocusRequesters = railFocusRequesters,
-                drawerState = drawerState,
-                content = navHostContent
-            )
-        }
-
-        if (showExitDialog) {
-            ExitConfirmationOverlay(
-                onStay = { showExitDialog = false },
-                onExit = { (context as? Activity)?.finish() }
-            )
-        }
+            if (isStartupActive) {
+                NovaCinematicIntroOverlay(
+                    startupState = startupState,
+                    reducedMotion = preferences.reducedMotion,
+                    onPlaybackReady = appContainer.startupCoordinator::onPlaybackReady,
+                    onVideoEnded = appContainer.startupCoordinator::onVideoEnded,
+                    onPlaybackError = appContainer.startupCoordinator::onPlaybackError,
+                    onSkipIntro = appContainer.startupCoordinator::skipIntro,
+                    onTransitionCompleted = appContainer.startupCoordinator::onTransitionCompleted
+                )
+            }
         }
     }
 }
@@ -368,14 +444,9 @@ private fun ExitConfirmationOverlay(
             .background(NovaColors.ScrimDark),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-            border = Border(
-                border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                shape = RoundedCornerShape(20.dp)
-            ),
-            modifier = Modifier.widthIn(min = 420.dp, max = 520.dp)
+        NovaGlassModalContainer(
+            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier.widthIn(min = 440.dp, max = 540.dp)
         ) {
             Column(
                 modifier = Modifier.padding(32.dp),

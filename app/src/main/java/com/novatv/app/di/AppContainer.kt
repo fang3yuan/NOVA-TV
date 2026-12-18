@@ -38,6 +38,7 @@ import com.novatv.app.network.addons.StremioAddonClient
 import com.novatv.app.network.iptv.IptvMetadataService
 import com.novatv.app.network.subtitles.CompatibleSubtitleAddonClient
 import com.novatv.app.network.xtream.XtreamApiClient
+import com.novatv.app.startup.StartupCoordinator
 import com.novatv.app.ui.detail.MediaDetailViewModel
 import com.novatv.app.ui.home.HomeViewModel
 import com.novatv.app.ui.livetv.LiveTvViewModel
@@ -48,10 +49,14 @@ import com.novatv.app.ui.search.SearchViewModel
 import com.novatv.app.ui.settings.SettingsViewModel
 
 /**
- * Manual dependency container wired across Phases 1 through 5.
+ * Manual dependency container wired across Phases 1 through 5 plus cinematic startup.
  */
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
+
+    val startupCoordinator: StartupCoordinator by lazy {
+        StartupCoordinator()
+    }
 
     val foundationRepository: FoundationRepository by lazy {
         LocalFoundationRepository(appContext)
@@ -157,13 +162,31 @@ class AppContainer(context: Context) {
         )
     }
 
+    fun beginStartupInitialization() {
+        startupCoordinator.beginLocalInitialization {
+            // Warm up preferences, local Room DB, and encrypted credential store off the main thread.
+            // Zero external network requests are awaited here so offline launch never blocks startup.
+            foundationRepository.preferences.value
+            runCatching { novaDatabase.openHelper.writableDatabase }
+            runCatching { xtreamCredentialStore.load() }
+            runCatching { addonRepository }
+            runCatching { iptvRepository }
+        }
+    }
+
     val viewModelFactory: ViewModelProvider.Factory by lazy {
         object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 return when {
                     modelClass.isAssignableFrom(HomeViewModel::class.java) ->
-                        HomeViewModel(catalogRepository, watchProgressRepository) as T
+                        HomeViewModel(
+                            catalogRepository = catalogRepository,
+                            watchProgressRepository = watchProgressRepository,
+                            findAndPlayResolver = findAndPlayResolver,
+                            subtitleRepository = subtitleRepository,
+                            foundationRepository = foundationRepository
+                        ) as T
                     modelClass.isAssignableFrom(LiveTvViewModel::class.java) ->
                         LiveTvViewModel(networkClient, iptvRepository) as T
                     modelClass.isAssignableFrom(MoviesViewModel::class.java) ->

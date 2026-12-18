@@ -2,6 +2,7 @@ package com.novatv.app.ui.detail
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,10 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bookmark
@@ -34,17 +31,17 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,23 +51,24 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
-import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
-import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.novatv.app.core.theme.NovaColors
 import com.novatv.app.core.ui.NovaAccentTag
+import com.novatv.app.core.ui.NovaAmbientBackdrop
 import com.novatv.app.core.ui.NovaCatalogErrorCard
+import com.novatv.app.core.ui.NovaGlassCardSurface
+import com.novatv.app.core.ui.NovaGlassModalContainer
 import com.novatv.app.core.ui.NovaMissingCredentialsCard
 import com.novatv.app.core.ui.NovaPrimaryButton
 import com.novatv.app.core.ui.NovaSecondaryButton
+import com.novatv.app.core.ui.novaBrandAccentBrush
+import com.novatv.app.core.ui.novaGlassBorderBrush
+import com.novatv.app.core.ui.novaGlassSheenBrush
 import com.novatv.app.data.model.CastMember
 import com.novatv.app.data.model.EpisodeItem
-import com.novatv.app.data.model.MediaDetails
-import com.novatv.app.data.model.MediaType
 import com.novatv.app.data.model.PlayerLaunchRequest
 import kotlinx.coroutines.flow.collectLatest
 import java.util.Locale
@@ -99,28 +97,43 @@ fun MediaDetailScreen(
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(NovaColors.Obsidian)
-    ) {
+    val backdropImage = uiState.details?.let { it.backdropUrl ?: it.posterUrl }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        NovaAmbientBackdrop(
+            imageUrl = backdropImage,
+            blurRadius = 32.dp,
+            imageAlpha = 0.42f
+        )
+
         when {
             uiState.isLoading -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "جاري تحميل التفاصيل...",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = NovaColors.TextSecondary
-                    )
+                    NovaGlassModalContainer(shape = RoundedCornerShape(18.dp)) {
+                        Text(
+                            text = "جاري تحميل التفاصيل...",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = NovaColors.TextSecondary,
+                            modifier = Modifier.padding(horizontal = 30.dp, vertical = 18.dp)
+                        )
+                    }
                 }
             }
             uiState.missingCredentials -> {
-                Box(modifier = Modifier.fillMaxSize().padding(40.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(40.dp)
+                ) {
                     NovaMissingCredentialsCard(onOpenSettings = onOpenSettings)
                 }
             }
             uiState.errorMessage != null -> {
-                Box(modifier = Modifier.fillMaxSize().padding(40.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(40.dp)
+                ) {
                     NovaCatalogErrorCard(
                         message = uiState.errorMessage.orEmpty(),
                         onRetry = viewModel::loadDetails
@@ -138,7 +151,7 @@ fun MediaDetailScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(430.dp)
+                                .height(440.dp)
                         ) {
                             if (details.backdropUrl != null) {
                                 AsyncImage(
@@ -153,10 +166,23 @@ fun MediaDetailScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(
+                                        Brush.horizontalGradient(
+                                            colors = listOf(
+                                                NovaColors.Obsidian.copy(alpha = 0.25f),
+                                                NovaColors.MidnightCanvas.copy(alpha = 0.65f),
+                                                NovaColors.Obsidian.copy(alpha = 0.90f)
+                                            )
+                                        )
+                                    )
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
                                         Brush.verticalGradient(
                                             colors = listOf(
-                                                NovaColors.Obsidian.copy(alpha = 0.55f),
-                                                NovaColors.Obsidian.copy(alpha = 0.85f),
+                                                NovaColors.Obsidian.copy(alpha = 0.30f),
+                                                NovaColors.Obsidian.copy(alpha = 0.78f),
                                                 NovaColors.Obsidian
                                             )
                                         )
@@ -170,16 +196,24 @@ fun MediaDetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(32.dp),
                                 verticalAlignment = Alignment.Bottom
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-                                    border = Border(
-                                        border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                                        shape = RoundedCornerShape(16.dp)
-                                    ),
+                                val posterShape = RoundedCornerShape(18.dp)
+                                Box(
                                     modifier = Modifier
                                         .width(200.dp)
                                         .height(300.dp)
+                                        .shadow(
+                                            elevation = 20.dp,
+                                            shape = posterShape,
+                                            ambientColor = Color.Black.copy(alpha = 0.8f),
+                                            spotColor = NovaColors.SignatureViolet.copy(alpha = 0.18f)
+                                        )
+                                        .clip(posterShape)
+                                        .background(NovaColors.GlassSurface)
+                                        .border(
+                                            width = 1.dp,
+                                            brush = novaGlassBorderBrush(focused = false),
+                                            shape = posterShape
+                                        )
                                 ) {
                                     if (details.posterUrl != null) {
                                         AsyncImage(
@@ -217,13 +251,25 @@ fun MediaDetailScreen(
                                         details.releaseYear.takeIf { it.isNotBlank() },
                                         details.runtimeLabel.takeIf { it.isNotBlank() },
                                         ratingText
-                                    ).joinToString(" · ")
+                                    ).joinToString("  ·  ")
 
-                                    Text(
-                                        text = metadataLine,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = NovaColors.VioletSoft
-                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(18.dp)
+                                                .height(3.dp)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(novaBrandAccentBrush())
+                                        )
+                                        Text(
+                                            text = metadataLine,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = NovaColors.VioletSoft
+                                        )
+                                    }
 
                                     Text(
                                         text = details.title,
@@ -285,12 +331,24 @@ fun MediaDetailScreen(
                     if (details.cast.isNotEmpty()) {
                         item(key = "detail_cast") {
                             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Text(
-                                    text = "طاقم التمثيل",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = NovaColors.TextPrimary,
-                                    modifier = Modifier.padding(horizontal = 40.dp)
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 40.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(3.dp)
+                                            .height(20.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(novaBrandAccentBrush())
+                                    )
+                                    Text(
+                                        text = "طاقم التمثيل",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = NovaColors.TextPrimary
+                                    )
+                                }
                                 LazyRow(
                                     contentPadding = PaddingValues(horizontal = 40.dp),
                                     horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -309,12 +367,24 @@ fun MediaDetailScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
-                                Text(
-                                    text = "المواسم والحلقات",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = NovaColors.TextPrimary,
-                                    modifier = Modifier.padding(horizontal = 40.dp)
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 40.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(3.dp)
+                                            .height(20.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(novaBrandAccentBrush())
+                                    )
+                                    Text(
+                                        text = "المواسم والحلقات",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = NovaColors.TextPrimary
+                                    )
+                                }
 
                                 LazyRow(
                                     contentPadding = PaddingValues(horizontal = 40.dp),
@@ -323,25 +393,30 @@ fun MediaDetailScreen(
                                     items(details.seasons, key = { it.seasonNumber }) { season ->
                                         val isSelected =
                                             uiState.selectedSeasonNumber == season.seasonNumber
+                                        val chipShape = RoundedCornerShape(12.dp)
                                         Button(
                                             onClick = { viewModel.selectSeason(season.seasonNumber) },
                                             modifier = Modifier.height(42.dp),
-                                            shape = ButtonDefaults.shape(shape = RoundedCornerShape(10.dp)),
-                                            scale = ButtonDefaults.scale(focusedScale = 1.04f),
+                                            shape = ButtonDefaults.shape(shape = chipShape),
+                                            scale = ButtonDefaults.scale(focusedScale = 1.03f),
                                             colors = ButtonDefaults.colors(
-                                                containerColor = if (isSelected) NovaColors.PurplePrimary else NovaColors.IndigoSurface,
+                                                containerColor = if (isSelected) {
+                                                    NovaColors.PurplePrimary.copy(alpha = 0.85f)
+                                                } else {
+                                                    NovaColors.GlassSurfaceSubtle
+                                                },
                                                 contentColor = NovaColors.TextPrimary,
-                                                focusedContainerColor = NovaColors.VioletSoft,
+                                                focusedContainerColor = NovaColors.TextPrimary,
                                                 focusedContentColor = NovaColors.Obsidian
                                             ),
                                             border = ButtonDefaults.border(
                                                 border = Border(
-                                                    border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                                                    shape = RoundedCornerShape(10.dp)
+                                                    border = BorderStroke(1.dp, novaGlassBorderBrush(focused = isSelected)),
+                                                    shape = chipShape
                                                 ),
                                                 focusedBorder = Border(
-                                                    border = BorderStroke(2.dp, NovaColors.TextPrimary),
-                                                    shape = RoundedCornerShape(10.dp)
+                                                    border = BorderStroke(1.5.dp, Color.White),
+                                                    shape = chipShape
                                                 )
                                             )
                                         ) {
@@ -397,17 +472,12 @@ fun MediaDetailScreen(
                     .background(NovaColors.ScrimDark),
                 contentAlignment = Alignment.Center
             ) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-                    border = Border(
-                        border = BorderStroke(1.dp, NovaColors.VioletSoft),
-                        shape = RoundedCornerShape(18.dp)
-                    ),
+                NovaGlassModalContainer(
+                    shape = RoundedCornerShape(20.dp),
                     modifier = Modifier.widthIn(min = 420.dp, max = 560.dp)
                 ) {
                     Column(
-                        modifier = Modifier.padding(28.dp),
+                        modifier = Modifier.padding(30.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
@@ -447,29 +517,34 @@ fun MediaDetailScreen(
 
 @Composable
 private fun CastCard(member: CastMember) {
+    val shape = RoundedCornerShape(16.dp)
     Card(
         onClick = {},
         modifier = Modifier
             .width(156.dp)
             .height(228.dp),
-        shape = CardDefaults.shape(shape = RoundedCornerShape(14.dp)),
-        scale = CardDefaults.scale(focusedScale = 1.04f),
+        shape = CardDefaults.shape(shape = shape),
+        scale = CardDefaults.scale(focusedScale = 1.035f),
         colors = CardDefaults.colors(
-            containerColor = NovaColors.IndigoSurface,
-            focusedContainerColor = NovaColors.IndigoElevated
+            containerColor = NovaColors.GlassSurface,
+            focusedContainerColor = NovaColors.GlassFocused
         ),
         border = CardDefaults.border(
             border = Border(
-                border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                shape = RoundedCornerShape(14.dp)
+                border = BorderStroke(1.dp, novaGlassBorderBrush(focused = false)),
+                shape = shape
             ),
             focusedBorder = Border(
-                border = BorderStroke(2.dp, NovaColors.FocusBorder),
-                shape = RoundedCornerShape(14.dp)
+                border = BorderStroke(1.5.dp, novaGlassBorderBrush(focused = true)),
+                shape = shape
             )
         )
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(novaGlassSheenBrush(topAlpha = 0.08f, bottomAlpha = 0.02f))
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -524,25 +599,11 @@ private fun EpisodeRowCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
+    NovaGlassCardSurface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        shape = CardDefaults.shape(shape = RoundedCornerShape(14.dp)),
-        scale = CardDefaults.scale(focusedScale = 1.015f),
-        colors = CardDefaults.colors(
-            containerColor = NovaColors.IndigoSurface,
-            focusedContainerColor = NovaColors.IndigoElevated
-        ),
-        border = CardDefaults.border(
-            border = Border(
-                border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                shape = RoundedCornerShape(14.dp)
-            ),
-            focusedBorder = Border(
-                border = BorderStroke(2.dp, NovaColors.FocusBorder),
-                shape = RoundedCornerShape(14.dp)
-            )
-        )
+        shape = RoundedCornerShape(16.dp),
+        focusedScale = 1.015f,
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
@@ -551,12 +612,14 @@ private fun EpisodeRowCard(
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoBase),
+            val thumbShape = RoundedCornerShape(12.dp)
+            Box(
                 modifier = Modifier
                     .width(176.dp)
                     .height(100.dp)
+                    .clip(thumbShape)
+                    .background(NovaColors.IndigoBase)
+                    .border(1.dp, novaGlassBorderBrush(focused = false), thumbShape)
             ) {
                 if (episode.stillUrl != null) {
                     AsyncImage(
@@ -566,7 +629,10 @@ private fun EpisodeRowCard(
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.PlayArrow,
                             contentDescription = null,
@@ -629,13 +695,8 @@ private fun PlaybackUnavailableOverlay(
             .background(NovaColors.ScrimDark),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-            border = Border(
-                border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                shape = RoundedCornerShape(20.dp)
-            ),
+        NovaGlassModalContainer(
+            shape = RoundedCornerShape(22.dp),
             modifier = Modifier.widthIn(min = 480.dp, max = 640.dp)
         ) {
             Column(

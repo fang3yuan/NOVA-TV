@@ -258,10 +258,12 @@ class LiveTvViewModel(
         filterState.value = filterState.value.copy(savedScrollIndex = index.coerceAtLeast(0))
     }
 
-    fun markChannelPlaying(channelKey: String) {
+    fun markChannelPlaying(channelKey: String?) {
         managerState.value = managerState.value.copy(currentlyPlayingChannelKey = channelKey)
-        viewModelScope.launch {
-            iptvRepository.recordChannelWatched(channelKey)
+        if (!channelKey.isNullOrBlank()) {
+            viewModelScope.launch {
+                iptvRepository.recordChannelWatched(channelKey)
+            }
         }
     }
 

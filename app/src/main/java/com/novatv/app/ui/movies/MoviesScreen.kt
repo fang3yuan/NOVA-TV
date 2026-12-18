@@ -31,14 +31,19 @@ import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,21 +53,23 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
-import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
-import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.novatv.app.core.navigation.NovaDestination
 import com.novatv.app.core.theme.NovaColors
+import com.novatv.app.core.ui.NovaAmbientBackdrop
 import com.novatv.app.core.ui.NovaCatalogErrorCard
+import com.novatv.app.core.ui.NovaGlassCardSurface
+import com.novatv.app.core.ui.NovaGlassModalContainer
 import com.novatv.app.core.ui.NovaLoadingShelfRow
 import com.novatv.app.core.ui.NovaMissingCredentialsCard
 import com.novatv.app.core.ui.NovaPosterCard
 import com.novatv.app.core.ui.NovaScreenEmptyState
 import com.novatv.app.core.ui.NovaSecondaryButton
+import com.novatv.app.core.ui.novaGlassBorderBrush
+import com.novatv.app.core.ui.novaGlassSheenBrush
 import com.novatv.app.data.model.MediaItem
 import com.novatv.app.data.model.MediaType
 import com.novatv.app.data.model.PlayerLaunchRequest
@@ -80,6 +87,7 @@ fun MoviesScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var focusedBackdropUrl by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(viewModel) {
         viewModel.launchEvents.collectLatest { req ->
@@ -93,15 +101,22 @@ fun MoviesScreen(
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(NovaColors.Obsidian)
-    ) {
+    val defaultBackdrop = uiState.items.firstOrNull()?.let { it.backdropUrl ?: it.posterUrl }
+        ?: uiState.addonItems.firstOrNull()?.let { it.backgroundUrl ?: it.posterUrl }
+        ?: uiState.xtreamVodItems.firstOrNull()?.posterUrl
+        ?: uiState.xtreamSeriesItems.firstOrNull()?.coverUrl
+
+    Box(modifier = modifier.fillMaxSize()) {
+        NovaAmbientBackdrop(
+            imageUrl = focusedBackdropUrl ?: defaultBackdrop,
+            blurRadius = 30.dp,
+            imageAlpha = 0.36f
+        )
+
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 176.dp),
+            columns = GridCells.Adaptive(minSize = 172.dp),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 32.dp),
+            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 30.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
@@ -241,7 +256,8 @@ fun MoviesScreen(
                             ) { _, item ->
                                 NovaPosterCard(
                                     item = item,
-                                    onClick = { onMediaSelected(item) }
+                                    onClick = { onMediaSelected(item) },
+                                    onFocused = { focusedBackdropUrl = it.backdropUrl ?: it.posterUrl }
                                 )
                             }
 
@@ -328,6 +344,7 @@ fun MoviesScreen(
                                             meta.rating.takeIf { it.isNotBlank() }?.let { "★ $it" }
                                         ).joinToString(" · "),
                                         posterUrl = meta.posterUrl,
+                                        onFocused = { focusedBackdropUrl = meta.backgroundUrl ?: meta.posterUrl },
                                         onClick = {
                                             val tmdbMatch = Regex("""^tmdb:(\d+)$""", RegexOption.IGNORE_CASE).find(meta.id)
                                             if (tmdbMatch != null) {
@@ -440,6 +457,7 @@ fun MoviesScreen(
                                             title = vod.name,
                                             subtitle = "${vod.categoryName} · ${vod.containerExtension.uppercase()}",
                                             posterUrl = vod.posterUrl,
+                                            onFocused = { focusedBackdropUrl = vod.posterUrl },
                                             onClick = {
                                                 onPlayRequest?.invoke(viewModel.buildPlayerRequestForVod(vod))
                                             }
@@ -465,6 +483,7 @@ fun MoviesScreen(
                                             title = series.name,
                                             subtitle = series.categoryName,
                                             posterUrl = series.coverUrl,
+                                            onFocused = { focusedBackdropUrl = series.coverUrl },
                                             onClick = { viewModel.openXtreamSeriesEpisodes(series) }
                                         )
                                     }
@@ -483,19 +502,12 @@ fun MoviesScreen(
                     .background(NovaColors.ScrimDark),
                 contentAlignment = Alignment.Center
             ) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-                    border = Border(
-                        border = BorderStroke(1.dp, NovaColors.VioletSoft),
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                ) {
+                NovaGlassModalContainer(shape = RoundedCornerShape(18.dp)) {
                     Text(
                         text = "جاري البحث تلقائياً عن أفضل مصدر وجودة متوافقة...",
                         style = MaterialTheme.typography.titleMedium,
                         color = NovaColors.TextPrimary,
-                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 20.dp)
+                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 22.dp)
                     )
                 }
             }
@@ -508,13 +520,8 @@ fun MoviesScreen(
                     .background(NovaColors.ScrimDark),
                 contentAlignment = Alignment.Center
             ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-                    border = Border(
-                        border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                        shape = RoundedCornerShape(20.dp)
-                    ),
+                NovaGlassModalContainer(
+                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier.widthIn(min = 460.dp, max = 600.dp)
                 ) {
                     Column(
@@ -559,27 +566,41 @@ private fun ExternalPosterCard(
     title: String,
     subtitle: String,
     posterUrl: String?,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onFocused: (() -> Unit)? = null
 ) {
+    var isFocused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(16.dp)
+
     Card(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(0.67f),
-        shape = CardDefaults.shape(shape = RoundedCornerShape(14.dp)),
-        scale = CardDefaults.scale(focusedScale = 1.04f),
+            .aspectRatio(0.67f)
+            .shadow(
+                elevation = if (isFocused) 18.dp else 8.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = 0.7f),
+                spotColor = if (isFocused) NovaColors.SignatureViolet.copy(alpha = 0.25f) else Color.Black
+            )
+            .onFocusChanged {
+                isFocused = it.isFocused
+                if (it.isFocused) onFocused?.invoke()
+            },
+        shape = CardDefaults.shape(shape = shape),
+        scale = CardDefaults.scale(focusedScale = 1.035f),
         colors = CardDefaults.colors(
-            containerColor = NovaColors.IndigoSurface,
-            focusedContainerColor = NovaColors.IndigoElevated
+            containerColor = NovaColors.GlassSurface,
+            focusedContainerColor = NovaColors.GlassSurfaceElevated
         ),
         border = CardDefaults.border(
             border = Border(
-                border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                shape = RoundedCornerShape(14.dp)
+                border = BorderStroke(1.dp, novaGlassBorderBrush(focused = false)),
+                shape = shape
             ),
             focusedBorder = Border(
-                border = BorderStroke(2.dp, NovaColors.FocusBorder),
-                shape = RoundedCornerShape(14.dp)
+                border = BorderStroke(1.8.dp, novaGlassBorderBrush(focused = true)),
+                shape = shape
             )
         )
     ) {
@@ -595,14 +616,15 @@ private fun ExternalPosterCard(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(NovaColors.IndigoBase),
+                        .background(NovaColors.IndigoElevated)
+                        .background(novaGlassSheenBrush()),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Movie,
                         contentDescription = null,
                         tint = NovaColors.TextMuted,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(34.dp)
                     )
                 }
             }
@@ -612,7 +634,8 @@ private fun ExternalPosterCard(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                NovaColors.Obsidian.copy(alpha = 0.05f),
+                                Color.White.copy(alpha = if (isFocused) 0.08f else 0.03f),
+                                Color.Transparent,
                                 NovaColors.Obsidian.copy(alpha = 0.45f),
                                 NovaColors.Obsidian.copy(alpha = 0.94f)
                             )
@@ -636,7 +659,7 @@ private fun ExternalPosterCard(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelMedium,
-                    color = NovaColors.VioletTint,
+                    color = if (isFocused) NovaColors.VioletTint else NovaColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -644,7 +667,6 @@ private fun ExternalPosterCard(
         }
     }
 }
-
 
 @Composable
 private fun XtreamEpisodesPickerDialog(
@@ -661,13 +683,8 @@ private fun XtreamEpisodesPickerDialog(
             .background(NovaColors.ScrimDark),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-            border = Border(
-                border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                shape = RoundedCornerShape(20.dp)
-            ),
+        NovaGlassModalContainer(
+            shape = RoundedCornerShape(22.dp),
             modifier = Modifier.widthIn(min = 520.dp, max = 680.dp)
         ) {
             Column(
@@ -707,24 +724,10 @@ private fun XtreamEpisodesPickerDialog(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(state.episodes, key = { it.id }) { ep ->
-                                Surface(
+                                NovaGlassCardSurface(
                                     onClick = { onSelectEpisode(ep) },
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(10.dp)),
-                                    colors = ClickableSurfaceDefaults.colors(
-                                        containerColor = NovaColors.IndigoBase,
-                                        focusedContainerColor = NovaColors.PurplePrimary
-                                    ),
-                                    border = ClickableSurfaceDefaults.border(
-                                        border = Border(
-                                            border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                                            shape = RoundedCornerShape(10.dp)
-                                        ),
-                                        focusedBorder = Border(
-                                            border = BorderStroke(2.dp, NovaColors.TextPrimary),
-                                            shape = RoundedCornerShape(10.dp)
-                                        )
-                                    )
+                                    shape = RoundedCornerShape(12.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -777,28 +780,30 @@ private fun FilterChipButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val shape = RoundedCornerShape(12.dp)
     Button(
         onClick = onClick,
         modifier = modifier.height(42.dp),
-        shape = ButtonDefaults.shape(shape = RoundedCornerShape(10.dp)),
-        scale = ButtonDefaults.scale(focusedScale = 1.04f),
+        shape = ButtonDefaults.shape(shape = shape),
+        scale = ButtonDefaults.scale(focusedScale = 1.03f),
         colors = ButtonDefaults.colors(
-            containerColor = if (selected) NovaColors.PurplePrimary else NovaColors.IndigoSurface,
+            containerColor = if (selected) {
+                NovaColors.PurplePrimary.copy(alpha = 0.85f)
+            } else {
+                NovaColors.GlassSurfaceSubtle
+            },
             contentColor = NovaColors.TextPrimary,
-            focusedContainerColor = NovaColors.VioletSoft,
+            focusedContainerColor = NovaColors.TextPrimary,
             focusedContentColor = NovaColors.Obsidian
         ),
         border = ButtonDefaults.border(
             border = Border(
-                border = BorderStroke(
-                    1.dp,
-                    if (selected) NovaColors.VioletSoft else NovaColors.IndigoBorder
-                ),
-                shape = RoundedCornerShape(10.dp)
+                border = BorderStroke(1.dp, novaGlassBorderBrush(focused = selected)),
+                shape = shape
             ),
             focusedBorder = Border(
-                border = BorderStroke(2.dp, NovaColors.TextPrimary),
-                shape = RoundedCornerShape(10.dp)
+                border = BorderStroke(1.5.dp, Color.White),
+                shape = shape
             )
         )
     ) {

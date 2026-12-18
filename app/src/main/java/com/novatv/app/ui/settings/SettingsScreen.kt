@@ -1,7 +1,7 @@
 package com.novatv.app.ui.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,9 +42,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -52,20 +54,22 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.Border
-import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
-import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Switch
 import androidx.tv.material3.SwitchDefaults
 import androidx.tv.material3.Text
 import com.novatv.app.core.theme.NovaColors
 import com.novatv.app.core.ui.NovaAccentTag
+import com.novatv.app.core.ui.NovaAmbientBackdrop
 import com.novatv.app.core.ui.NovaBrandMark
+import com.novatv.app.core.ui.NovaGlassCardSurface
+import com.novatv.app.core.ui.NovaGlassModalContainer
+import com.novatv.app.core.ui.NovaGlassPanel
 import com.novatv.app.core.ui.NovaPrimaryButton
 import com.novatv.app.core.ui.NovaSecondaryButton
+import com.novatv.app.core.ui.novaBrandAccentBrush
+import com.novatv.app.core.ui.novaGlassBorderBrush
 import com.novatv.app.data.model.InstalledAddon
 import com.novatv.app.data.model.IptvOrgCatalog
 import com.novatv.app.data.playback.OpenStreamCatalog
@@ -96,25 +100,26 @@ fun SettingsScreen(
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(NovaColors.Obsidian)
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        NovaAmbientBackdrop(
+            imageUrl = null,
+            reducedMotion = uiState.preferences.reducedMotion
+        )
+
         Row(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 36.dp, vertical = 28.dp),
-            horizontalArrangement = Arrangement.spacedBy(28.dp)
+            horizontalArrangement = Arrangement.spacedBy(26.dp)
         ) {
-            // Left Category Rail
+            // Left Frosted Glass Category Rail
             Column(
                 modifier = Modifier
-                    .width(276.dp)
+                    .width(282.dp)
                     .fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = "الإعدادات",
                         style = MaterialTheme.typography.displayMedium,
@@ -136,84 +141,90 @@ fun SettingsScreen(
                     }
                 }
 
-                LazyColumn(
+                NovaGlassPanel(
+                    shape = RoundedCornerShape(22.dp),
+                    containerColor = NovaColors.GlassNavRail,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .focusRestorer { initialFocusRequester },
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(SettingsSection.entries, key = { it.name }) { section ->
-                        val isSelected = uiState.selectedSection == section
-                        Surface(
-                            onClick = { viewModel.selectSection(section) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(
-                                    if (section == SettingsSection.METADATA) {
-                                        Modifier.focusRequester(initialFocusRequester)
-                                    } else {
-                                        Modifier
-                                    }
-                                ),
-                            shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(12.dp)),
-                            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
-                            colors = ClickableSurfaceDefaults.colors(
-                                containerColor = if (isSelected) NovaColors.PurpleDeep else NovaColors.IndigoSurface,
-                                focusedContainerColor = NovaColors.PurplePrimary
-                            ),
-                            border = ClickableSurfaceDefaults.border(
-                                border = Border(
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (isSelected) NovaColors.VioletSoft else NovaColors.IndigoBorder
-                                    ),
-                                    shape = RoundedCornerShape(12.dp)
-                                ),
-                                focusedBorder = Border(
-                                    border = BorderStroke(2.dp, NovaColors.TextPrimary),
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                            )
-                        ) {
-                            Row(
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .focusRestorer { initialFocusRequester },
+                        contentPadding = PaddingValues(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(SettingsSection.entries, key = { it.name }) { section ->
+                            val isSelected = uiState.selectedSection == section
+                            NovaGlassCardSurface(
+                                onClick = { viewModel.selectSection(section) },
+                                selected = isSelected,
+                                shape = RoundedCornerShape(14.dp),
+                                focusedScale = 1.02f,
+                                containerColor = NovaColors.GlassSurfaceSubtle,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 13.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .then(
+                                        if (section == SettingsSection.METADATA) {
+                                            Modifier.focusRequester(initialFocusRequester)
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
                             ) {
-                                Icon(
-                                    imageVector = sectionIcon(section),
-                                    contentDescription = null,
-                                    tint = if (isSelected) NovaColors.VioletTint else NovaColors.TextSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = section.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = NovaColors.TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(3.dp)
+                                            .height(18.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .then(
+                                                if (isSelected) {
+                                                    Modifier.background(novaBrandAccentBrush())
+                                                } else {
+                                                    Modifier.background(NovaColors.GlassBorderSubtle.copy(alpha = 0.0f))
+                                                }
+                                            )
+                                    )
+                                    Icon(
+                                        imageVector = sectionIcon(section),
+                                        contentDescription = null,
+                                        tint = if (isSelected) NovaColors.VioletTint else NovaColors.TextSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = section.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (isSelected) NovaColors.TextPrimary else NovaColors.TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // Right Content Panel
+            // Right Frosted Content Panel
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),
-                contentPadding = PaddingValues(bottom = 32.dp),
+                contentPadding = PaddingValues(bottom = 36.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item(key = "section_header") {
                     Column(
-                        modifier = Modifier.padding(bottom = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        modifier = Modifier.padding(bottom = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
                             text = uiState.selectedSection.label,
@@ -224,6 +235,13 @@ fun SettingsScreen(
                             text = sectionDescription(uiState.selectedSection),
                             style = MaterialTheme.typography.bodyMedium,
                             color = NovaColors.TextSecondary
+                        )
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 6.dp)
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(novaGlassBorderBrush(focused = false))
                         )
                     }
                 }
@@ -292,25 +310,21 @@ fun SettingsScreen(
                             }
                         } else {
                             items(uiState.playlists, key = { it.sourceId }) { playlist ->
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-                                    border = Border(
-                                        border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                                        shape = RoundedCornerShape(14.dp)
-                                    ),
+                                NovaGlassPanel(
+                                    shape = RoundedCornerShape(18.dp),
+                                    containerColor = NovaColors.GlassSurface,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                                            .padding(horizontal = 22.dp, vertical = 18.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(
                                             modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Text(
                                                 text = playlist.name,
@@ -324,7 +338,7 @@ fun SettingsScreen(
                                                     playlist.lastError
                                                 ).joinToString(" · "),
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = if (playlist.lastError != null) NovaColors.VioletSoft else NovaColors.TextSecondary,
+                                                color = if (playlist.lastError != null) NovaColors.SignaturePink else NovaColors.TextSecondary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -368,18 +382,14 @@ fun SettingsScreen(
                             }
                         }
                         item(key = "openstream_presets_section") {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-                                border = Border(
-                                    border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                                    shape = RoundedCornerShape(14.dp)
-                                ),
+                            NovaGlassPanel(
+                                shape = RoundedCornerShape(18.dp),
+                                containerColor = NovaColors.GlassSurface,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Text(
                                         text = "مصادر OpenStream الموصى بها (مثبتة تلقائياً في البحث وتتوفر للإدارة)",
@@ -412,13 +422,9 @@ fun SettingsScreen(
                         }
                         if (uiState.addons.isEmpty()) {
                             item(key = "addons_empty") {
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-                                    border = Border(
-                                        border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                                        shape = RoundedCornerShape(14.dp)
-                                    ),
+                                NovaGlassPanel(
+                                    shape = RoundedCornerShape(18.dp),
+                                    containerColor = NovaColors.GlassSurfaceSubtle,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(
@@ -440,23 +446,16 @@ fun SettingsScreen(
                             }
                         } else {
                             items(uiState.addons, key = { it.addonUrl }) { addon ->
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-                                    border = Border(
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (addon.isEnabled) NovaColors.VioletSoft.copy(alpha = 0.5f) else NovaColors.IndigoBorder
-                                        ),
-                                        shape = RoundedCornerShape(14.dp)
-                                    ),
+                                NovaGlassPanel(
+                                    shape = RoundedCornerShape(18.dp),
+                                    containerColor = if (addon.isEnabled) NovaColors.GlassSurface else NovaColors.GlassSurfaceSubtle,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 20.dp, vertical = 16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                            .padding(horizontal = 22.dp, vertical = 18.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -465,7 +464,7 @@ fun SettingsScreen(
                                         ) {
                                             Column(
                                                 modifier = Modifier.weight(1f),
-                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
                                             ) {
                                                 Text(
                                                     text = "${addon.name} · v${addon.version}",
@@ -482,7 +481,7 @@ fun SettingsScreen(
                                                     Text(
                                                         text = addon.lastError,
                                                         style = MaterialTheme.typography.labelMedium,
-                                                        color = NovaColors.VioletSoft
+                                                        color = NovaColors.SignaturePink
                                                     )
                                                 }
                                             }
@@ -521,18 +520,14 @@ fun SettingsScreen(
                     SettingsSection.XTREAM -> {
                         item(key = "xtream_status_card") {
                             val xs = uiState.xtreamState
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-                                border = Border(
-                                    border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                                    shape = RoundedCornerShape(14.dp)
-                                ),
+                            NovaGlassPanel(
+                                shape = RoundedCornerShape(18.dp),
+                                containerColor = NovaColors.GlassSurface,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(22.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier.padding(24.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -638,19 +633,15 @@ fun SettingsScreen(
                             )
                         }
                         item(key = "sub_sync") {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-                                border = Border(
-                                    border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                                    shape = RoundedCornerShape(14.dp)
-                                ),
+                            NovaGlassPanel(
+                                shape = RoundedCornerShape(16.dp),
+                                containerColor = NovaColors.GlassSurface,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 24.dp, vertical = 18.dp),
+                                        .padding(horizontal = 24.dp, vertical = 20.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -789,17 +780,13 @@ fun SettingsScreen(
 
                     SettingsSection.ABOUT -> {
                         item(key = "about_card") {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-                                border = Border(
-                                    border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                                    shape = RoundedCornerShape(16.dp)
-                                ),
+                            NovaGlassPanel(
+                                shape = RoundedCornerShape(20.dp),
+                                containerColor = NovaColors.GlassSurface,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(28.dp),
+                                    modifier = Modifier.padding(30.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     NovaBrandMark()
@@ -916,21 +903,29 @@ private fun sectionDescription(section: SettingsSection): String = when (section
 
 @Composable
 private fun FeedbackBanner(message: String) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        colors = SurfaceDefaults.colors(containerColor = NovaColors.PurpleDeep.copy(alpha = 0.5f)),
-        border = Border(
-            border = BorderStroke(1.dp, NovaColors.VioletSoft),
-            shape = RoundedCornerShape(12.dp)
-        ),
+    NovaGlassPanel(
+        shape = RoundedCornerShape(14.dp),
+        containerColor = NovaColors.PurpleDeep.copy(alpha = 0.42f),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = NovaColors.TextPrimary,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(20.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(novaBrandAccentBrush())
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = NovaColors.TextPrimary
+            )
+        }
     }
 }
 
@@ -954,13 +949,8 @@ private fun SingleInputDialog(
             .background(NovaColors.ScrimDark),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-            border = Border(
-                border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                shape = RoundedCornerShape(20.dp)
-            ),
+        NovaGlassModalContainer(
+            shape = RoundedCornerShape(24.dp),
             modifier = Modifier.widthIn(min = 500.dp, max = 640.dp)
         ) {
             Column(
@@ -1000,17 +990,12 @@ private fun AddonManifestInspectorDialog(
             .background(NovaColors.ScrimDark),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-            border = Border(
-                border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                shape = RoundedCornerShape(20.dp)
-            ),
+        NovaGlassModalContainer(
+            shape = RoundedCornerShape(24.dp),
             modifier = Modifier.widthIn(min = 540.dp, max = 680.dp)
         ) {
             Column(
-                modifier = Modifier.padding(30.dp),
+                modifier = Modifier.padding(32.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
@@ -1077,17 +1062,12 @@ private fun AddPlaylistDialog(
             .background(NovaColors.ScrimDark),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-            border = Border(
-                border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                shape = RoundedCornerShape(20.dp)
-            ),
+        NovaGlassModalContainer(
+            shape = RoundedCornerShape(24.dp),
             modifier = Modifier.widthIn(min = 520.dp, max = 640.dp)
         ) {
             Column(
-                modifier = Modifier.padding(30.dp),
+                modifier = Modifier.padding(32.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
@@ -1129,17 +1109,12 @@ private fun XtreamConfigDialog(
             .background(NovaColors.ScrimDark),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-            border = Border(
-                border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                shape = RoundedCornerShape(20.dp)
-            ),
+        NovaGlassModalContainer(
+            shape = RoundedCornerShape(24.dp),
             modifier = Modifier.widthIn(min = 520.dp, max = 650.dp)
         ) {
             Column(
-                modifier = Modifier.padding(30.dp),
+                modifier = Modifier.padding(32.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
@@ -1188,40 +1163,40 @@ private fun TvInputBox(
     isPassword: Boolean = false,
     onValueChange: (String) -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoBase),
-        border = Border(
-            border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-            shape = RoundedCornerShape(10.dp)
-        ),
+    var isFocused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(12.dp)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(50.dp)
+            .clip(shape)
+            .background(if (isFocused) NovaColors.GlassFocused else NovaColors.GlassSurfaceSubtle)
+            .border(
+                width = if (isFocused) 1.5.dp else 1.dp,
+                brush = novaGlassBorderBrush(focused = isFocused),
+                shape = shape
+            )
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.CenterStart
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            if (value.isEmpty()) {
-                Text(
-                    text = placeholder,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NovaColors.TextMuted
-                )
-            }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = NovaColors.TextPrimary),
-                cursorBrush = SolidColor(NovaColors.VioletSoft),
-                modifier = Modifier.fillMaxWidth()
+        if (value.isEmpty()) {
+            Text(
+                text = placeholder,
+                style = MaterialTheme.typography.bodyMedium,
+                color = NovaColors.TextMuted
             )
         }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = NovaColors.TextPrimary),
+            cursorBrush = SolidColor(NovaColors.SignaturePink),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { isFocused = it.isFocused }
+        )
     }
 }
 
@@ -1233,26 +1208,11 @@ private fun SettingsActionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    NovaGlassCardSurface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.015f),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = NovaColors.IndigoSurface,
-            focusedContainerColor = NovaColors.IndigoElevated,
-            pressedContainerColor = NovaColors.IndigoBase
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = Border(
-                border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                shape = RoundedCornerShape(14.dp)
-            ),
-            focusedBorder = Border(
-                border = BorderStroke(2.dp, NovaColors.FocusBorder),
-                shape = RoundedCornerShape(14.dp)
-            )
-        )
+        shape = RoundedCornerShape(16.dp),
+        focusedScale = 1.015f,
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
@@ -1276,10 +1236,13 @@ private fun SettingsActionRow(
                     color = NovaColors.TextSecondary
                 )
             }
+            Spacer(modifier = Modifier.width(16.dp))
             Text(
                 text = valueText,
                 style = MaterialTheme.typography.labelLarge,
-                color = NovaColors.VioletTint
+                color = NovaColors.VioletTint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -1293,26 +1256,11 @@ private fun SettingsToggleRow(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    NovaGlassCardSurface(
         onClick = onToggle,
-        modifier = modifier.fillMaxWidth(),
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.015f),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = NovaColors.IndigoSurface,
-            focusedContainerColor = NovaColors.IndigoElevated,
-            pressedContainerColor = NovaColors.IndigoBase
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = Border(
-                border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                shape = RoundedCornerShape(14.dp)
-            ),
-            focusedBorder = Border(
-                border = BorderStroke(2.dp, NovaColors.FocusBorder),
-                shape = RoundedCornerShape(14.dp)
-            )
-        )
+        shape = RoundedCornerShape(16.dp),
+        focusedScale = 1.015f,
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
@@ -1336,6 +1284,7 @@ private fun SettingsToggleRow(
                     color = NovaColors.TextSecondary
                 )
             }
+            Spacer(modifier = Modifier.width(16.dp))
             Switch(
                 checked = checked,
                 onCheckedChange = null,
@@ -1343,7 +1292,7 @@ private fun SettingsToggleRow(
                     checkedThumbColor = NovaColors.TextPrimary,
                     checkedTrackColor = NovaColors.PurplePrimary,
                     uncheckedThumbColor = NovaColors.TextSecondary,
-                    uncheckedTrackColor = NovaColors.IndigoBase
+                    uncheckedTrackColor = NovaColors.GlassSurfaceSubtle
                 )
             )
         }

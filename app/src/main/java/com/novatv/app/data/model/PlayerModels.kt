@@ -28,7 +28,8 @@ data class ExternalSubtitleTrack(
     val url: String,
     val format: SubtitleFormat = SubtitleFormat.SRT,
     val providerName: String = "External",
-    val isRtl: Boolean = languageCode.startsWith("ar", ignoreCase = true)
+    val isRtl: Boolean = languageCode.startsWith("ar", ignoreCase = true),
+    val fileId: Int? = null
 )
 
 data class PlayerLaunchRequest(

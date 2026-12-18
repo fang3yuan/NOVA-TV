@@ -62,30 +62,48 @@ class RemoteSubtitleRepository(
         var hasAnyAddonProvider = addonBaseUrl.isNotBlank()
         var lastError: String? = null
 
-        val languagesParam = if (preferArabic) "ar,en" else "en,ar"
         val typeParam = if (mediaType == MediaType.MOVIE) "movie" else "episode"
 
         if (networkClient.hasOpenSubtitlesCredentials()) {
             try {
-                val response = openSubtitlesApi.searchSubtitles(
-                    tmdbId = tmdbId.takeIf { it > 0 },
-                    query = query.takeIf { it.isNotBlank() },
-                    languages = languagesParam,
-                    type = typeParam,
-                    seasonNumber = seasonNumber,
-                    episodeNumber = episodeNumber
-                )
+                var rawEntries = if (preferArabic) {
+                    openSubtitlesApi.searchSubtitles(
+                        tmdbId = tmdbId.takeIf { it > 0 },
+                        query = query.takeIf { it.isNotBlank() },
+                        languages = "ar",
+                        type = typeParam,
+                        seasonNumber = seasonNumber,
+                        episodeNumber = episodeNumber
+                    ).data
+                } else {
+                    emptyList()
+                }
+                if (rawEntries.isEmpty()) {
+                    rawEntries = openSubtitlesApi.searchSubtitles(
+                        tmdbId = tmdbId.takeIf { it > 0 },
+                        query = query.takeIf { it.isNotBlank() },
+                        languages = if (preferArabic) "ar,en" else "en,ar",
+                        type = typeParam,
+                        seasonNumber = seasonNumber,
+                        episodeNumber = episodeNumber
+                    ).data
+                }
 
-                // Preference means rank Arabic first, not hide every non-Arabic fallback.
-                val candidateEntries = response.data
+                // Rank Arabic first, keep up to 10 results, and never abort the whole loop if one file download fails.
+                val candidateEntries = rawEntries
                     .sortedByDescending { it.attributes.language.startsWith("ar", ignoreCase = true) }
-                    .take(5)
-                for (entry in candidateEntries) {
-                    val file = entry.attributes.files.firstOrNull() ?: continue
-                    val download = openSubtitlesApi.requestDownloadLink(
-                        OpenSubtitlesDownloadRequest(fileId = file.fileId)
-                    )
-                    val link = download.link?.takeIf { it.isNotBlank() } ?: continue
+                    .take(10)
+                candidateEntries.forEachIndexed { index, entry ->
+                    val file = entry.attributes.files.firstOrNull() ?: return@forEachIndexed
+                    val eagerLink = if (index < 2) {
+                        runCatching {
+                            openSubtitlesApi.requestDownloadLink(
+                                OpenSubtitlesDownloadRequest(fileId = file.fileId)
+                            ).link?.takeIf { it.isNotBlank() }
+                        }.getOrNull()
+                    } else {
+                        null
+                    }
                     val lang = entry.attributes.language.ifBlank { "en" }
                     val labelPrefix = if (lang.startsWith("ar", ignoreCase = true)) {
                         "العربية"
@@ -101,10 +119,11 @@ class RemoteSubtitleRepository(
                             id = "os_${entry.id}_${file.fileId}",
                             label = "$labelPrefix · $releaseNote",
                             languageCode = lang,
-                            url = link,
-                            format = SubtitleFormat.inferFromUrl(link),
+                            url = eagerLink.orEmpty(),
+                            format = if (!eagerLink.isNullOrBlank()) SubtitleFormat.inferFromUrl(eagerLink) else SubtitleFormat.SRT,
                             providerName = "OpenSubtitles",
-                            isRtl = lang.startsWith("ar", ignoreCase = true)
+                            isRtl = lang.startsWith("ar", ignoreCase = true),
+                            fileId = file.fileId
                         )
                     )
                 }
@@ -156,7 +175,7 @@ class RemoteSubtitleRepository(
             }
         }
 
-        val deduped = collected.distinctBy { it.url }
+        val deduped = collected.distinctBy { it.id.ifBlank { it.url } }
         val sorted = if (preferArabic) {
             deduped.sortedByDescending { it.languageCode.startsWith("ar", ignoreCase = true) }
         } else {
@@ -174,24 +193,42 @@ class RemoteSubtitleRepository(
     override suspend fun loadSubtitleCues(track: ExternalSubtitleTrack): Result<List<TimedSubtitleCue>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val rawText = if (track.url.startsWith("asset:///")) {
-                    val assetName = track.url.removePrefix("asset:///")
+                val resolvedUrl = if (track.url.isNotBlank()) {
+                    track.url
+                } else if (track.fileId != null && networkClient.hasOpenSubtitlesCredentials()) {
+                    val download = openSubtitlesApi.requestDownloadLink(
+                        OpenSubtitlesDownloadRequest(fileId = track.fileId)
+                    )
+                    download.link?.takeIf { it.isNotBlank() }
+                        ?: throw IOException("تعذر الحصول على رابط تحميل الترجمة من OpenSubtitles.")
+                } else {
+                    throw IOException("لا يوجد رابط صالح لملف الترجمة.")
+                }
+
+                val effectiveFormat = if (track.url.isBlank()) {
+                    SubtitleFormat.inferFromUrl(resolvedUrl)
+                } else {
+                    track.format
+                }
+
+                val rawText = if (resolvedUrl.startsWith("asset:///")) {
+                    val assetName = resolvedUrl.removePrefix("asset:///")
                     context.assets.open(assetName).use { SubtitleCueParser.decode(it.readBytes()) }
                 } else {
-                    if (!track.url.startsWith("https://") && !track.url.startsWith("http://")) {
+                    if (!resolvedUrl.startsWith("https://") && !resolvedUrl.startsWith("http://")) {
                         throw IOException("Unsupported subtitle URL scheme.")
                     }
-                    val request = Request.Builder().url(track.url).build()
+                    val request = Request.Builder().url(resolvedUrl).build()
                     rawOkHttpClient.newCall(request).execute().use { response ->
                         if (!response.isSuccessful) {
                             throw IOException("Failed to fetch subtitle (HTTP ${response.code}).")
                         }
                         val body = response.body ?: throw IOException("Subtitle response was empty.")
-                    val charsetName = body.contentType()?.charset(Charsets.UTF_8)?.name()
-                    SubtitleCueParser.decode(body.bytes(), charsetName)
+                        val charsetName = body.contentType()?.charset(Charsets.UTF_8)?.name()
+                        SubtitleCueParser.decode(body.bytes(), charsetName)
                     }
                 }
-                SubtitleCueParser.parse(rawText, track.format)
+                SubtitleCueParser.parse(rawText, effectiveFormat)
             }
         }
 }

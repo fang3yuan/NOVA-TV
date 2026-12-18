@@ -2,8 +2,11 @@ package com.novatv.app.core.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -15,11 +18,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
+import androidx.tv.material3.DrawerState
 import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
@@ -32,8 +39,9 @@ import com.novatv.app.core.navigation.NovaDestination
 import com.novatv.app.core.theme.NovaColors
 
 /**
- * Persistent left TV Navigation Rail built with Material 3 for TV NavigationDrawer.
- * Expands smoothly when focused and restores focus to the active destination.
+ * Lightweight, floating translucent glass TV navigation scaffold.
+ * Collapses into a sleek floating glass icon rail when browsing content so artwork
+ * takes center stage, and expands into a frosted glass drawer on D-pad focus / Back.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -41,11 +49,12 @@ fun NovaNavigationScaffold(
     selectedDestination: NovaDestination,
     onDestinationSelected: (NovaDestination) -> Unit,
     railFocusRequesters: Map<NovaDestination, FocusRequester>,
-    drawerState: androidx.tv.material3.DrawerState,
+    drawerState: DrawerState,
     content: @Composable () -> Unit
 ) {
     NavigationDrawer(
         drawerState = drawerState,
+        scrimColor = NovaColors.ScrimDark,
         drawerContent = { drawerValue ->
             val isExpanded = drawerValue == DrawerValue.Open
             NovaDrawerContent(
@@ -68,74 +77,119 @@ private fun NavigationDrawerScope.NovaDrawerContent(
     railFocusRequesters: Map<NovaDestination, FocusRequester>
 ) {
     val activeRequester = railFocusRequesters[selectedDestination] ?: FocusRequester.Default
+    val panelShape = RoundedCornerShape(if (isExpanded) 24.dp else 22.dp)
+    val panelColor = if (isExpanded) NovaColors.GlassModal else NovaColors.GlassNavRail
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxHeight()
-            .background(NovaColors.IndigoBase)
-            .padding(horizontal = 14.dp, vertical = 28.dp)
-            .focusRestorer { activeRequester },
-        verticalArrangement = Arrangement.SpaceBetween,
-        horizontalAlignment = if (isExpanded) Alignment.Start else Alignment.CenterHorizontally
+            .padding(
+                start = 14.dp,
+                end = if (isExpanded) 10.dp else 6.dp,
+                top = 22.dp,
+                bottom = 22.dp
+            )
     ) {
-        NovaBrandMark(
-            compact = !isExpanded,
-            modifier = Modifier.padding(horizontal = if (isExpanded) 10.dp else 0.dp)
-        )
-
         Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxHeight()
+                .shadow(
+                    elevation = if (isExpanded) 24.dp else 10.dp,
+                    shape = panelShape,
+                    ambientColor = Color.Black.copy(alpha = 0.7f),
+                    spotColor = NovaColors.SignatureViolet.copy(alpha = 0.14f)
+                )
+                .clip(panelShape)
+                .background(panelColor)
+                .background(novaGlassSheenBrush(topAlpha = 0.10f, bottomAlpha = 0.03f))
+                .border(
+                    width = 1.dp,
+                    brush = novaGlassBorderBrush(focused = false),
+                    shape = panelShape
+                )
+                .padding(horizontal = if (isExpanded) 14.dp else 8.dp, vertical = 22.dp)
+                .focusRestorer { activeRequester },
+            verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = if (isExpanded) Alignment.Start else Alignment.CenterHorizontally
         ) {
-            NovaDestination.entries.forEach { destination ->
-                val itemRequester = railFocusRequesters[destination] ?: FocusRequester()
-                val isSelected = destination == selectedDestination
+            NovaBrandMark(
+                compact = !isExpanded,
+                modifier = Modifier.padding(horizontal = if (isExpanded) 8.dp else 0.dp)
+            )
 
-                NavigationDrawerItem(
-                    selected = isSelected,
-                    onClick = { onDestinationSelected(destination) },
-                    modifier = Modifier
-                        .then(if (isExpanded) Modifier.width(210.dp) else Modifier.width(56.dp))
-                        .focusRequester(itemRequester),
-                    shape = NavigationDrawerItemDefaults.shape(shape = RoundedCornerShape(12.dp)),
-                    colors = NavigationDrawerItemDefaults.colors(
-                        containerColor = NovaColors.IndigoBase,
-                        contentColor = NovaColors.TextSecondary,
-                        selectedContainerColor = NovaColors.IndigoElevated,
-                        selectedContentColor = NovaColors.VioletTint,
-                        focusedContainerColor = NovaColors.PurplePrimary,
-                        focusedContentColor = NovaColors.TextPrimary,
-                        focusedSelectedContainerColor = NovaColors.PurplePrimary,
-                        focusedSelectedContentColor = NovaColors.TextPrimary
-                    ),
-                    border = NavigationDrawerItemDefaults.border(
-                        focusedBorder = Border(
-                            border = BorderStroke(2.dp, NovaColors.FocusBorder),
-                            shape = RoundedCornerShape(12.dp)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = if (isExpanded) Alignment.Start else Alignment.CenterHorizontally
+            ) {
+                NovaDestination.entries.forEach { destination ->
+                    val itemRequester = railFocusRequesters[destination] ?: FocusRequester()
+                    val isSelected = destination == selectedDestination
+                    val itemShape = RoundedCornerShape(14.dp)
+
+                    NavigationDrawerItem(
+                        selected = isSelected,
+                        onClick = { onDestinationSelected(destination) },
+                        modifier = Modifier
+                            .then(if (isExpanded) Modifier.width(204.dp) else Modifier.width(48.dp))
+                            .focusRequester(itemRequester),
+                        shape = NavigationDrawerItemDefaults.shape(shape = itemShape),
+                        colors = NavigationDrawerItemDefaults.colors(
+                            containerColor = Color.Transparent,
+                            contentColor = NovaColors.TextSecondary,
+                            selectedContainerColor = NovaColors.GlassSurfaceElevated,
+                            selectedContentColor = NovaColors.TextPrimary,
+                            focusedContainerColor = NovaColors.TextPrimary,
+                            focusedContentColor = NovaColors.Obsidian,
+                            focusedSelectedContainerColor = NovaColors.TextPrimary,
+                            focusedSelectedContentColor = NovaColors.Obsidian
                         ),
-                        focusedSelectedBorder = Border(
-                            border = BorderStroke(2.dp, NovaColors.TextPrimary),
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                    ),
-                    leadingContent = {
-                        Icon(
-                            imageVector = destination.icon,
-                            contentDescription = destination.label,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                ) {
-                    if (isExpanded) {
-                        Text(
-                            text = destination.label,
-                            style = MaterialTheme.typography.titleMedium
-                        )
+                        border = NavigationDrawerItemDefaults.border(
+                            selectedBorder = Border(
+                                border = BorderStroke(1.dp, novaGlassBorderBrush(focused = false)),
+                                shape = itemShape
+                            ),
+                            focusedBorder = Border(
+                                border = BorderStroke(1.5.dp, Color.White),
+                                shape = itemShape
+                            ),
+                            focusedSelectedBorder = Border(
+                                border = BorderStroke(1.5.dp, Color.White),
+                                shape = itemShape
+                            )
+                        ),
+                        leadingContent = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (isSelected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(3.dp)
+                                            .height(16.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(novaBrandAccentBrush())
+                                    )
+                                }
+                                Icon(
+                                    imageVector = destination.icon,
+                                    contentDescription = destination.label,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    ) {
+                        if (isExpanded) {
+                            Text(
+                                text = destination.label,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
+        }
     }
 }

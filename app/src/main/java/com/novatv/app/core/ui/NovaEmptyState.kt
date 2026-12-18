@@ -2,6 +2,7 @@ package com.novatv.app.core.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,12 +26,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,16 +40,13 @@ import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
-import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import com.novatv.app.core.theme.NovaColors
 import com.novatv.app.data.model.EmptyShelfSlot
 import com.novatv.app.data.model.ShelfSection
 
 /**
- * TV-optimized empty-state shelf with focus restoration so moving
- * vertically between rows returns focus to the previously focused slot.
+ * TV-optimized translucent glass empty-state shelf with focus restoration.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -95,54 +93,48 @@ fun NovaEmptyShelfRow(
                 .fillMaxWidth()
                 .focusRestorer { firstItemRequester },
             contentPadding = PaddingValues(horizontal = 40.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp)
+            horizontalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             itemsIndexed(
                 items = section.slots,
                 key = { _, slot -> slot.id }
             ) { index, slot ->
                 var isFocused by remember { mutableStateOf(false) }
+                val shape = RoundedCornerShape(16.dp)
 
                 Card(
                     onClick = { onSlotSelected(slot) },
                     modifier = Modifier
                         .width(280.dp)
-                        .height(158.dp)
+                        .height(156.dp)
                         .then(if (index == 0) Modifier.focusRequester(firstItemRequester) else Modifier)
                         .focusProperties {
                             if (index == 0 && onLeftBoundary != null) {
-                                // Allow standard directional left to reach the navigation rail cleanly
+                                // Standard directional boundary behavior for left rail access
                             }
                         }
                         .onFocusChanged { isFocused = it.isFocused },
-                    shape = CardDefaults.shape(shape = RoundedCornerShape(14.dp)),
-                    scale = CardDefaults.scale(focusedScale = 1.04f),
+                    shape = CardDefaults.shape(shape = shape),
+                    scale = CardDefaults.scale(focusedScale = 1.03f),
                     colors = CardDefaults.colors(
-                        containerColor = NovaColors.IndigoSurface,
-                        focusedContainerColor = NovaColors.IndigoElevated
+                        containerColor = NovaColors.GlassSurface,
+                        focusedContainerColor = NovaColors.GlassFocused
                     ),
                     border = CardDefaults.border(
                         border = Border(
-                            border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                            shape = RoundedCornerShape(14.dp)
+                            border = BorderStroke(1.dp, novaGlassBorderBrush(focused = false)),
+                            shape = shape
                         ),
                         focusedBorder = Border(
-                            border = BorderStroke(2.dp, NovaColors.FocusBorder),
-                            shape = RoundedCornerShape(14.dp)
+                            border = BorderStroke(1.5.dp, novaGlassBorderBrush(focused = true)),
+                            shape = shape
                         )
                     )
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        NovaColors.IndigoSurface,
-                                        if (isFocused) NovaColors.IndigoElevated else NovaColors.IndigoBase
-                                    )
-                                )
-                            )
+                            .background(novaGlassSheenBrush(topAlpha = if (isFocused) 0.14f else 0.08f))
                             .padding(20.dp)
                     ) {
                         Column(
@@ -193,7 +185,7 @@ fun NovaEmptyShelfRow(
 }
 
 /**
- * Full-screen architectural empty state container for placeholder destinations.
+ * Translucent glass empty state container for TV destinations.
  */
 @Composable
 fun NovaScreenEmptyState(
@@ -208,38 +200,35 @@ fun NovaScreenEmptyState(
     primaryFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-        border = Border(
-            border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-            shape = RoundedCornerShape(20.dp)
-        ),
+    NovaGlassPanel(
+        shape = RoundedCornerShape(22.dp),
+        containerColor = NovaColors.GlassSurface,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 40.dp, vertical = 36.dp),
+                .padding(horizontal = 36.dp, vertical = 34.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoElevated),
-                border = Border(
-                    border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                    shape = RoundedCornerShape(14.dp)
-                ),
-                modifier = Modifier.size(56.dp)
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(NovaColors.GlassSurfaceElevated)
+                    .border(
+                        width = 1.dp,
+                        brush = novaGlassBorderBrush(focused = false),
+                        shape = RoundedCornerShape(16.dp)
+                    ),
+                contentAlignment = Alignment.Center
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = NovaColors.VioletSoft,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = NovaColors.VioletSoft,
+                    modifier = Modifier.size(28.dp)
+                )
             }
 
             Text(

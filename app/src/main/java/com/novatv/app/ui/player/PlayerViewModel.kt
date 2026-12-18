@@ -43,6 +43,12 @@ enum class PlayerPanel {
     CHANNELS
 }
 
+enum class PlayerResizeMode(val label: String) {
+    FIT("ملء الشاشة"),
+    ZOOM("تمديد"),
+    FILL("الحجم الأصلي")
+}
+
 data class PlayerUiState(
     val title: String = "",
     val subtitleLabel: String = "",
@@ -51,6 +57,7 @@ data class PlayerUiState(
     val isLiveStream: Boolean = false,
     val isEmbed: Boolean = false,
     val isSampleDiagnostics: Boolean = false,
+    val resizeMode: PlayerResizeMode = PlayerResizeMode.FIT,
     val liveChannels: List<LiveChannelQueueItem> = emptyList(),
     val currentLiveChannelIndex: Int = -1,
     val activeLiveChannelKey: String? = null,
@@ -134,6 +141,7 @@ class PlayerViewModel(
             isLiveStream = internal.isLiveStream,
             isEmbed = internal.isEmbed,
             isSampleDiagnostics = launchRequest.isSampleDiagnostics,
+            resizeMode = internal.resizeMode,
             liveChannels = internal.liveChannels,
             currentLiveChannelIndex = internal.currentLiveChannelIndex,
             activeLiveChannelKey = internal.activeLiveChannelKey,
@@ -388,7 +396,14 @@ class PlayerViewModel(
         )
     }
 
+    fun cycleResizeMode() {
+        val entries = PlayerResizeMode.entries
+        val nextIndex = (entries.indexOf(internalState.value.resizeMode) + 1) % entries.size
+        internalState.value = internalState.value.copy(resizeMode = entries[nextIndex])
+    }
+
     fun openPanel(panel: PlayerPanel) {
+        if (panel == PlayerPanel.SUBTITLES && internalState.value.isLiveStream) return
         internalState.value = internalState.value.copy(activePanel = panel)
     }
 
@@ -488,12 +503,27 @@ class PlayerViewModel(
                 )
             ) {
                 is SubtitleProviderResult.Available -> {
-                    val merged = (result.tracks + internalState.value.availableExternalTracks)
+                    val orderedIncoming = if (prefs.preferArabicSubtitles) {
+                        result.tracks.sortedByDescending {
+                            it.languageCode.startsWith("ar", ignoreCase = true)
+                        }
+                    } else {
+                        result.tracks
+                    }
+                    val merged = (orderedIncoming + internalState.value.availableExternalTracks)
                         .distinctBy { it.id }
+                    val arCount = result.tracks.count {
+                        it.languageCode.startsWith("ar", ignoreCase = true)
+                    }
+                    val msg = if (prefs.preferArabicSubtitles && arCount > 0) {
+                        "تم العثور على $arCount ترجمة عربية (${result.tracks.size} إجمالاً) — اضغط على أي ترجمة لتحميلها وتفعيلها."
+                    } else {
+                        "تم العثور على ${result.tracks.size} ملف ترجمة — اضغط على أي ترجمة لتحميلها وتفعيلها."
+                    }
                     internalState.value = internalState.value.copy(
                         providerSearchLoading = false,
                         availableExternalTracks = merged,
-                        providerStatusMessage = "تم العثور على ${result.tracks.size} ملف ترجمة."
+                        providerStatusMessage = msg
                     )
                 }
                 SubtitleProviderResult.NoResults -> {
@@ -740,6 +770,7 @@ class PlayerViewModel(
         val userAgent: String? = null,
         val isLiveStream: Boolean = false,
         val isEmbed: Boolean = false,
+        val resizeMode: PlayerResizeMode = PlayerResizeMode.FIT,
         val liveChannels: List<LiveChannelQueueItem> = emptyList(),
         val currentLiveChannelIndex: Int = -1,
         val activeLiveChannelKey: String? = null,

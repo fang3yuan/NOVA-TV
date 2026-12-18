@@ -5,8 +5,8 @@ import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,14 +24,20 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Pause
@@ -51,8 +57,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -62,27 +70,32 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import androidx.tv.material3.Border
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
-import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import com.novatv.app.core.theme.NovaColors
 import com.novatv.app.core.ui.NovaAccentTag
+import com.novatv.app.core.ui.NovaGlassCardSurface
+import com.novatv.app.core.ui.NovaGlassModalContainer
+import com.novatv.app.core.ui.NovaGlassPanel
 import com.novatv.app.core.ui.NovaPrimaryButton
 import com.novatv.app.core.ui.NovaSecondaryButton
+import com.novatv.app.core.ui.novaBrandAccentBrush
+import com.novatv.app.core.ui.novaGlassBorderBrush
+import com.novatv.app.core.ui.novaGlassSheenBrush
 import com.novatv.app.data.model.LiveChannelQueueItem
 import com.novatv.app.data.model.SampleStreams
 import com.novatv.app.data.model.StreamFormat
@@ -123,8 +136,15 @@ fun PlayerScreen(
         }
     }
 
-    DisposableEffect(Unit) {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = view.context.findActivity()?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        controller?.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
         onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
             viewModel.persistWatchProgressOnDispose()
         }
     }
@@ -281,39 +301,50 @@ fun PlayerScreen(
                 modifier = Modifier.fillMaxSize()
             )
             if (uiState.activePanel == PlayerPanel.NONE) {
-                Row(
+                NovaGlassPanel(
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = NovaColors.GlassNavRail,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(20.dp)
                 ) {
-                    if (uiState.rankedSources.size > 1) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (uiState.rankedSources.size > 1) {
+                            NovaSecondaryButton(
+                                text = "السيرفر التالي",
+                                leadingIcon = Icons.Rounded.Refresh,
+                                onClick = viewModel::failoverToNextSource
+                            )
+                        }
                         NovaSecondaryButton(
-                            text = "السيرفر التالي",
-                            leadingIcon = Icons.Rounded.Refresh,
-                            onClick = viewModel::failoverToNextSource
+                            text = "المصادر (${uiState.rankedSources.size})",
+                            leadingIcon = Icons.Rounded.Link,
+                            onClick = { viewModel.openPanel(PlayerPanel.SOURCES) }
+                        )
+                        NovaSecondaryButton(
+                            text = "رجوع",
+                            leadingIcon = Icons.Rounded.ArrowBack,
+                            onClick = ::exitPlayer
                         )
                     }
-                    NovaSecondaryButton(
-                        text = "المصادر (${uiState.rankedSources.size})",
-                        leadingIcon = Icons.Rounded.Link,
-                        onClick = { viewModel.openPanel(PlayerPanel.SOURCES) }
-                    )
-                    NovaSecondaryButton(
-                        text = "رجوع",
-                        leadingIcon = Icons.Rounded.ArrowBack,
-                        onClick = ::exitPlayer
-                    )
                 }
             }
         } else {
             // Fullscreen AndroidX Media3 PlayerView (hardware surface, non-focusable so Compose TV owns D-pad)
+            val exoResizeMode = when (uiState.resizeMode) {
+                PlayerResizeMode.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                PlayerResizeMode.ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                PlayerResizeMode.FILL -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+            }
             AndroidView(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
                         player = viewModel.playerController.player
                         useController = false
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        resizeMode = exoResizeMode
                         subtitleView?.visibility = android.view.View.GONE
                         setShutterBackgroundColor(android.graphics.Color.BLACK)
                         isFocusable = false
@@ -324,6 +355,9 @@ fun PlayerScreen(
                 },
                 update = { view ->
                     view.player = viewModel.playerController.player
+                    if (view.resizeMode != exoResizeMode) {
+                        view.resizeMode = exoResizeMode
+                    }
                 },
                 modifier = Modifier.fillMaxSize()
             )
@@ -337,24 +371,29 @@ fun PlayerScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(
-                            bottom = if (controlsVisible) 180.dp else 44.dp,
+                            bottom = if (controlsVisible) 210.dp else 48.dp,
                             start = 72.dp,
                             end = 72.dp
                         )
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        colors = SurfaceDefaults.colors(
-                            containerColor = NovaColors.Obsidian.copy(alpha = 0.80f)
-                        )
+                    val subtitleShape = RoundedCornerShape(12.dp)
+                    Box(
+                        modifier = Modifier
+                            .clip(subtitleShape)
+                            .background(NovaColors.GlassModal)
+                            .border(
+                                width = 1.dp,
+                                brush = novaGlassBorderBrush(focused = false),
+                                shape = subtitleShape
+                            )
+                            .padding(horizontal = 22.dp, vertical = 10.dp)
                     ) {
                         Text(
                             text = uiState.activeOverlayCueText,
                             color = Color(uiState.preferences.subtitleColor.argbHex),
                             fontSize = uiState.preferences.subtitleFontSize.sizeSp.sp,
                             lineHeight = (uiState.preferences.subtitleFontSize.sizeSp * 1.35f).sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                            textAlign = TextAlign.Center
                         )
                     }
                 }
@@ -363,34 +402,55 @@ fun PlayerScreen(
 
         // Buffering Indicator
         if (!uiState.isEmbed && uiState.exoSnapshot.isBuffering && effectiveError == null) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .background(NovaColors.ScrimDark, shape = RoundedCornerShape(14.dp))
-                    .padding(horizontal = 24.dp, vertical = 14.dp)
+            NovaGlassModalContainer(
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.align(Alignment.Center)
             ) {
-                Text(
-                    text = "جاري تحميل البث...",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = NovaColors.TextPrimary
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 26.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(novaBrandAccentBrush())
+                    )
+                    Text(
+                        text = "جاري تحميل البث...",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = NovaColors.TextPrimary
+                    )
+                }
             }
         }
 
         // Failover transition toast
         uiState.failoverNotice?.let { notice ->
-            Box(
+            NovaGlassModalContainer(
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 24.dp)
-                    .background(NovaColors.IndigoSurface.copy(alpha = 0.92f), shape = RoundedCornerShape(12.dp))
-                    .padding(horizontal = 18.dp, vertical = 10.dp)
             ) {
-                Text(
-                    text = notice,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = NovaColors.VioletTint
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(novaBrandAccentBrush())
+                    )
+                    Text(
+                        text = notice,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = NovaColors.VioletTint
+                    )
+                }
             }
         }
 
@@ -402,17 +462,12 @@ fun PlayerScreen(
                     .background(NovaColors.ScrimDark),
                 contentAlignment = Alignment.Center
             ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-                    border = Border(
-                        border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                        shape = RoundedCornerShape(20.dp)
-                    ),
+                NovaGlassModalContainer(
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.widthIn(min = 460.dp, max = 580.dp)
                 ) {
                     Column(
-                        modifier = Modifier.padding(32.dp),
+                        modifier = Modifier.padding(34.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Text(
@@ -477,228 +532,261 @@ fun PlayerScreen(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                NovaColors.Obsidian.copy(alpha = 0.85f),
+                                NovaColors.Obsidian.copy(alpha = 0.82f),
                                 Color.Transparent,
                                 Color.Transparent,
-                                NovaColors.Obsidian.copy(alpha = 0.94f)
+                                NovaColors.Obsidian.copy(alpha = 0.92f)
                             )
                         )
                     )
-                    .padding(horizontal = 40.dp, vertical = 28.dp)
+                    .padding(horizontal = 36.dp, vertical = 26.dp)
             ) {
-                // Top Header
-                Row(
+                // Top Frosted Header Bar
+                NovaGlassPanel(
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = NovaColors.GlassNavRail,
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f).padding(end = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = uiState.title,
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = NovaColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val infoParts = listOfNotNull(
-                            uiState.subtitleLabel.takeIf { it.isNotBlank() },
-                            uiState.epgSummary?.takeIf { it.isNotBlank() }?.let { "الآن: $it" },
-                            uiState.resumeBannerText
-                        )
-                        if (infoParts.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Text(
-                                text = infoParts.joinToString(" · "),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = NovaColors.VioletTint,
+                                text = uiState.title,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = NovaColors.TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            val infoParts = listOfNotNull(
+                                uiState.subtitleLabel.takeIf { it.isNotBlank() },
+                                uiState.epgSummary?.takeIf { it.isNotBlank() }?.let { "الآن: $it" },
+                                uiState.resumeBannerText
+                            )
+                            if (infoParts.isNotEmpty()) {
+                                Text(
+                                    text = infoParts.joinToString(" · "),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = NovaColors.VioletTint,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                    }
 
-                    NovaAccentTag(
-                        label = when {
-                            uiState.isLiveStream && uiState.liveChannels.isNotEmpty() ->
-                                "مباشر · قناة ${uiState.currentLiveChannelIndex + 1}/${uiState.liveChannels.size}"
-                            uiState.isLiveStream -> "بث مباشر"
-                            uiState.exoSnapshot.activeVideoBadge.isNotBlank() -> uiState.exoSnapshot.activeVideoBadge
-                            uiState.preferences.subtitleSyncOffsetMs != 0L ->
-                                "تزامن ${uiState.preferences.subtitleSyncOffsetMs}ms"
-                            else -> "جودة تلقائية"
-                        },
-                        highlighted = uiState.isLiveStream
-                    )
+                        NovaAccentTag(
+                            label = when {
+                                uiState.isLiveStream && uiState.liveChannels.isNotEmpty() ->
+                                    "مباشر · قناة ${uiState.currentLiveChannelIndex + 1}/${uiState.liveChannels.size}"
+                                uiState.isLiveStream -> "بث مباشر"
+                                uiState.exoSnapshot.activeVideoBadge.isNotBlank() -> uiState.exoSnapshot.activeVideoBadge
+                                uiState.preferences.subtitleSyncOffsetMs != 0L ->
+                                    "تزامن ${uiState.preferences.subtitleSyncOffsetMs}ms"
+                                else -> "جودة تلقائية"
+                            },
+                            highlighted = uiState.isLiveStream
+                        )
+                    }
                 }
 
-                // Bottom Transport & Track Controls
-                Column(
+                // Bottom Frosted Transport & Track Console
+                NovaGlassPanel(
+                    shape = RoundedCornerShape(22.dp),
+                    containerColor = NovaColors.GlassNavRail,
                     modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
                 ) {
-                    if (uiState.isLiveStream) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        if (uiState.isLiveStream) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = uiState.epgSummary ?: "بث مباشر · استخدم أعلى / أسفل لتبديل القنوات",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = NovaColors.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        } else {
+                            val posMs = uiState.exoSnapshot.currentPositionMs
+                            val durMs = uiState.exoSnapshot.durationMs
+                            val fraction = if (durMs > 0L) (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) else 0f
+
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(NovaColors.GlassBorderSubtle)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(fraction)
+                                            .fillMaxHeight()
+                                            .background(novaBrandAccentBrush(), RoundedCornerShape(3.dp))
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = formatDuration(posMs),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = NovaColors.TextPrimary
+                                    )
+                                    Text(
+                                        text = if (durMs > 0L) formatDuration(durMs) else "بث مباشر",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = NovaColors.TextSecondary
+                                    )
+                                }
+                            }
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = uiState.epgSummary ?: "بث مباشر · استخدم أعلى / أسفل لتبديل القنوات",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = NovaColors.TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    } else {
-                        val posMs = uiState.exoSnapshot.currentPositionMs
-                        val durMs = uiState.exoSnapshot.durationMs
-                        val fraction = if (durMs > 0L) (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) else 0f
-
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .background(NovaColors.IndigoElevated, RoundedCornerShape(3.dp))
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(fraction)
-                                        .fillMaxHeight()
-                                        .background(NovaColors.PurplePrimary, RoundedCornerShape(3.dp))
-                                )
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (uiState.isLiveStream) {
+                                    NovaSecondaryButton(
+                                        text = "القناة -",
+                                        leadingIcon = Icons.Rounded.SkipPrevious,
+                                        onClick = {
+                                            lastInteractionTick++
+                                            viewModel.switchLiveChannel(-1)
+                                        }
+                                    )
+                                    NovaPrimaryButton(
+                                        text = if (uiState.exoSnapshot.isPlaying) "إيقاف مؤقت" else "تشغيل",
+                                        leadingIcon = if (uiState.exoSnapshot.isPlaying) {
+                                            Icons.Rounded.Pause
+                                        } else {
+                                            Icons.Rounded.PlayArrow
+                                        },
+                                        onClick = {
+                                            lastInteractionTick++
+                                            viewModel.togglePlayPause()
+                                        },
+                                        modifier = Modifier.focusRequester(playPauseRequester)
+                                    )
+                                    NovaSecondaryButton(
+                                        text = "القناة +",
+                                        leadingIcon = Icons.Rounded.SkipNext,
+                                        onClick = {
+                                            lastInteractionTick++
+                                            viewModel.switchLiveChannel(1)
+                                        }
+                                    )
+                                } else {
+                                    NovaSecondaryButton(
+                                        text = "-10ث",
+                                        leadingIcon = Icons.Rounded.FastRewind,
+                                        onClick = {
+                                            lastInteractionTick++
+                                            viewModel.seekBy(-10_000L)
+                                        }
+                                    )
+                                    NovaPrimaryButton(
+                                        text = if (uiState.exoSnapshot.isPlaying) "إيقاف مؤقت" else "تشغيل",
+                                        leadingIcon = if (uiState.exoSnapshot.isPlaying) {
+                                            Icons.Rounded.Pause
+                                        } else {
+                                            Icons.Rounded.PlayArrow
+                                        },
+                                        onClick = {
+                                            lastInteractionTick++
+                                            viewModel.togglePlayPause()
+                                        },
+                                        modifier = Modifier.focusRequester(playPauseRequester)
+                                    )
+                                    NovaSecondaryButton(
+                                        text = "+10ث",
+                                        leadingIcon = Icons.Rounded.FastForward,
+                                        onClick = {
+                                            lastInteractionTick++
+                                            viewModel.seekBy(10_000L)
+                                        }
+                                    )
+                                }
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = formatDuration(posMs),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = NovaColors.TextPrimary
-                                )
-                                Text(
-                                    text = if (durMs > 0L) formatDuration(durMs) else "بث مباشر",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = NovaColors.TextSecondary
-                                )
-                            }
-                        }
-                    }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            if (uiState.isLiveStream) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (uiState.isLiveStream && uiState.liveChannels.isNotEmpty()) {
+                                    NovaSecondaryButton(
+                                        text = "القنوات",
+                                        leadingIcon = Icons.Rounded.LiveTv,
+                                        onClick = { viewModel.openPanel(PlayerPanel.CHANNELS) }
+                                    )
+                                }
                                 NovaSecondaryButton(
-                                    text = "القناة -",
-                                    leadingIcon = Icons.Rounded.SkipPrevious,
-                                    onClick = {
-                                        lastInteractionTick++
-                                        viewModel.switchLiveChannel(-1)
-                                    }
+                                    text = "الصوت",
+                                    leadingIcon = Icons.Rounded.Audiotrack,
+                                    onClick = { viewModel.openPanel(PlayerPanel.AUDIO) }
                                 )
-                                NovaPrimaryButton(
-                                    text = if (uiState.exoSnapshot.isPlaying) "إيقاف مؤقت" else "تشغيل",
-                                    leadingIcon = if (uiState.exoSnapshot.isPlaying) {
-                                        Icons.Rounded.Pause
+                                if (!uiState.isLiveStream) {
+                                    NovaSecondaryButton(
+                                        text = "الترجمة",
+                                        leadingIcon = Icons.Rounded.ClosedCaption,
+                                        onClick = { viewModel.openPanel(PlayerPanel.SUBTITLES) }
+                                    )
+                                }
+                                if (!uiState.isLiveStream) {
+                                    NovaSecondaryButton(
+                                        text = "المصادر",
+                                        leadingIcon = Icons.Rounded.Link,
+                                        onClick = { viewModel.openPanel(PlayerPanel.SOURCES) }
+                                    )
+                                }
+                                NovaSecondaryButton(
+                                    text = uiState.resizeMode.label,
+                                    leadingIcon = if (uiState.resizeMode == PlayerResizeMode.FIT) {
+                                        Icons.Rounded.Fullscreen
                                     } else {
-                                        Icons.Rounded.PlayArrow
+                                        Icons.Rounded.FullscreenExit
                                     },
                                     onClick = {
                                         lastInteractionTick++
-                                        viewModel.togglePlayPause()
-                                    },
-                                    modifier = Modifier.focusRequester(playPauseRequester)
-                                )
-                                NovaSecondaryButton(
-                                    text = "القناة +",
-                                    leadingIcon = Icons.Rounded.SkipNext,
-                                    onClick = {
-                                        lastInteractionTick++
-                                        viewModel.switchLiveChannel(1)
+                                        viewModel.cycleResizeMode()
                                     }
                                 )
-                            } else {
                                 NovaSecondaryButton(
-                                    text = "-10ث",
-                                    leadingIcon = Icons.Rounded.FastRewind,
-                                    onClick = {
-                                        lastInteractionTick++
-                                        viewModel.seekBy(-10_000L)
-                                    }
-                                )
-                                NovaPrimaryButton(
-                                    text = if (uiState.exoSnapshot.isPlaying) "إيقاف مؤقت" else "تشغيل",
-                                    leadingIcon = if (uiState.exoSnapshot.isPlaying) {
-                                        Icons.Rounded.Pause
-                                    } else {
-                                        Icons.Rounded.PlayArrow
-                                    },
-                                    onClick = {
-                                        lastInteractionTick++
-                                        viewModel.togglePlayPause()
-                                    },
-                                    modifier = Modifier.focusRequester(playPauseRequester)
-                                )
-                                NovaSecondaryButton(
-                                    text = "+10ث",
-                                    leadingIcon = Icons.Rounded.FastForward,
-                                    onClick = {
-                                        lastInteractionTick++
-                                        viewModel.seekBy(10_000L)
-                                    }
+                                    text = "خروج",
+                                    leadingIcon = Icons.Rounded.ArrowBack,
+                                    onClick = ::exitPlayer
                                 )
                             }
-                        }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            if (uiState.isLiveStream && uiState.liveChannels.isNotEmpty()) {
-                                NovaSecondaryButton(
-                                    text = "القنوات",
-                                    leadingIcon = Icons.Rounded.LiveTv,
-                                    onClick = { viewModel.openPanel(PlayerPanel.CHANNELS) }
-                                )
-                            }
-                            NovaSecondaryButton(
-                                text = "الصوت",
-                                leadingIcon = Icons.Rounded.Audiotrack,
-                                onClick = { viewModel.openPanel(PlayerPanel.AUDIO) }
-                            )
-                            NovaSecondaryButton(
-                                text = "الترجمة",
-                                leadingIcon = Icons.Rounded.ClosedCaption,
-                                onClick = { viewModel.openPanel(PlayerPanel.SUBTITLES) }
-                            )
-                            if (!uiState.isLiveStream) {
-                                NovaSecondaryButton(
-                                    text = "المصادر",
-                                    leadingIcon = Icons.Rounded.Link,
-                                    onClick = { viewModel.openPanel(PlayerPanel.SOURCES) }
-                                )
-                            }
-                            NovaSecondaryButton(
-                                text = "خروج",
-                                leadingIcon = Icons.Rounded.ArrowBack,
-                                onClick = ::exitPlayer
-                            )
                         }
                     }
                 }
             }
         }
 
-        // Side Drawer Panel for Audio, Subtitles/Sync/Providers, Sources, and Live Channels
+        // Frosted Glass Side Drawer Panel for Audio, Subtitles/Sync/Providers, Sources, and Live Channels
         if (uiState.activePanel != PlayerPanel.NONE) {
             Box(
                 modifier = Modifier
@@ -706,50 +794,53 @@ fun PlayerScreen(
                     .background(NovaColors.ScrimDark),
                 contentAlignment = Alignment.CenterEnd
             ) {
-                Surface(
-                    shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
-                    colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoBase),
-                    border = Border(
-                        border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                        shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
-                    ),
+                NovaGlassModalContainer(
+                    shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
                     modifier = Modifier
-                        .width(460.dp)
+                        .width(468.dp)
                         .fillMaxHeight()
                 ) {
-                    when (uiState.activePanel) {
-                        PlayerPanel.AUDIO -> AudioTracksPanel(
-                            uiState = uiState,
-                            onSelectAudio = viewModel::selectAudioTrack,
-                            onClose = viewModel::closePanel
-                        )
-                        PlayerPanel.SUBTITLES -> SubtitlesPanel(
-                            uiState = uiState,
-                            onDisableSubtitles = viewModel::disableSubtitles,
-                            onSelectEmbedded = viewModel::selectEmbeddedSubtitle,
-                            onSelectExternal = viewModel::selectExternalSubtitle,
-                            onSearchProviders = viewModel::searchProviderSubtitles,
-                            onAttachUrl = viewModel::attachExternalSubtitleUrl,
-                            onAdjustSync = viewModel::adjustSubtitleSync,
-                            onResetSync = viewModel::resetSubtitleSync,
-                            onToggleArabic = viewModel::toggleArabicPreference,
-                            onCycleFontSize = viewModel::cycleSubtitleFontSize,
-                            onCycleColor = viewModel::cycleSubtitleColor,
-                            onClose = viewModel::closePanel
-                        )
-                        PlayerPanel.SOURCES -> SourcesPanel(
-                            uiState = uiState,
-                            onSelectRankedSource = viewModel::switchRankedSource,
-                            onSelectStream = viewModel::switchStreamSource,
-                            onClose = viewModel::closePanel
-                        )
-                        PlayerPanel.CHANNELS -> LiveChannelsPanel(
-                            channels = uiState.liveChannels,
-                            currentIndex = uiState.currentLiveChannelIndex,
-                            onSelectChannel = viewModel::selectLiveChannel,
-                            onClose = viewModel::closePanel
-                        )
-                        PlayerPanel.NONE -> Unit
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(novaGlassSheenBrush(topAlpha = 0.08f, bottomAlpha = 0.04f))
+                    ) {
+                        when (uiState.activePanel) {
+                            PlayerPanel.AUDIO -> AudioTracksPanel(
+                                uiState = uiState,
+                                onSelectAudio = viewModel::selectAudioTrack,
+                                onClose = viewModel::closePanel
+                            )
+                            PlayerPanel.SUBTITLES -> if (!uiState.isLiveStream) {
+                                SubtitlesPanel(
+                                    uiState = uiState,
+                                    onDisableSubtitles = viewModel::disableSubtitles,
+                                    onSelectEmbedded = viewModel::selectEmbeddedSubtitle,
+                                    onSelectExternal = viewModel::selectExternalSubtitle,
+                                    onSearchProviders = viewModel::searchProviderSubtitles,
+                                    onAttachUrl = viewModel::attachExternalSubtitleUrl,
+                                    onAdjustSync = viewModel::adjustSubtitleSync,
+                                    onResetSync = viewModel::resetSubtitleSync,
+                                    onToggleArabic = viewModel::toggleArabicPreference,
+                                    onCycleFontSize = viewModel::cycleSubtitleFontSize,
+                                    onCycleColor = viewModel::cycleSubtitleColor,
+                                    onClose = viewModel::closePanel
+                                )
+                            }
+                            PlayerPanel.SOURCES -> SourcesPanel(
+                                uiState = uiState,
+                                onSelectRankedSource = viewModel::switchRankedSource,
+                                onSelectStream = viewModel::switchStreamSource,
+                                onClose = viewModel::closePanel
+                            )
+                            PlayerPanel.CHANNELS -> LiveChannelsPanel(
+                                channels = uiState.liveChannels,
+                                currentIndex = uiState.currentLiveChannelIndex,
+                                onSelectChannel = viewModel::selectLiveChannel,
+                                onClose = viewModel::closePanel
+                            )
+                            PlayerPanel.NONE -> Unit
+                        }
                     }
                 }
             }
@@ -876,9 +967,14 @@ private fun SubtitlesPanel(
 
         items(uiState.availableExternalTracks, key = { it.id }) { track ->
             val selected = uiState.activeSubtitleTrackId == track.id
+            val trailingLabel = when {
+                selected -> "نشط"
+                track.url.isBlank() && track.fileId != null -> "تحميل وتفعيل"
+                else -> track.providerName
+            }
             PanelOptionRow(
                 title = track.label,
-                trailing = if (selected) "نشط" else track.providerName,
+                trailing = trailingLabel,
                 selected = selected,
                 onClick = { onSelectExternal(track) }
             )
@@ -915,42 +1011,12 @@ private fun SubtitlesPanel(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-                        border = Border(
-                            border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                            shape = RoundedCornerShape(10.dp)
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            if (customSubUrl.isEmpty()) {
-                                Text(
-                                    text = "https://.../arabic.srt",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = NovaColors.TextMuted
-                                )
-                            }
-                            BasicTextField(
-                                value = customSubUrl,
-                                onValueChange = { customSubUrl = it },
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                    color = NovaColors.TextPrimary
-                                ),
-                                cursorBrush = SolidColor(NovaColors.VioletSoft),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
+                    GlassInputField(
+                        value = customSubUrl,
+                        placeholder = "https://.../arabic.srt",
+                        onValueChange = { customSubUrl = it },
+                        modifier = Modifier.weight(1f)
+                    )
                     NovaSecondaryButton(
                         text = "تحميل",
                         onClick = { onAttachUrl(customSubUrl) }
@@ -1083,35 +1149,12 @@ private fun SourcesPanel(
                     style = MaterialTheme.typography.labelLarge,
                     color = NovaColors.TextSecondary
                 )
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    colors = SurfaceDefaults.colors(containerColor = NovaColors.IndigoSurface),
-                    border = Border(
-                        border = BorderStroke(1.dp, NovaColors.IndigoBorder),
-                        shape = RoundedCornerShape(10.dp)
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        BasicTextField(
-                            value = customUrl,
-                            onValueChange = { customUrl = it },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = NovaColors.TextPrimary
-                            ),
-                            cursorBrush = SolidColor(NovaColors.VioletSoft),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
+                GlassInputField(
+                    value = customUrl,
+                    placeholder = "https://...",
+                    onValueChange = { customUrl = it },
+                    modifier = Modifier.fillMaxWidth()
+                )
                 NovaPrimaryButton(
                     text = "تشغيل الرابط",
                     onClick = { onSelectStream(customUrl, StreamFormat.AUTO) },
@@ -1123,31 +1166,62 @@ private fun SourcesPanel(
 }
 
 @Composable
+private fun GlassInputField(
+    value: String,
+    placeholder: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier = modifier
+            .height(46.dp)
+            .clip(shape)
+            .background(if (isFocused) NovaColors.GlassFocused else NovaColors.GlassSurfaceSubtle)
+            .border(
+                width = if (isFocused) 1.5.dp else 1.dp,
+                brush = novaGlassBorderBrush(focused = isFocused),
+                shape = shape
+            )
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        if (value.isEmpty()) {
+            Text(
+                text = placeholder,
+                style = MaterialTheme.typography.bodyMedium,
+                color = NovaColors.TextMuted
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                color = NovaColors.TextPrimary
+            ),
+            cursorBrush = SolidColor(NovaColors.SignaturePink),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { isFocused = it.isFocused }
+        )
+    }
+}
+
+@Composable
 private fun PanelOptionRow(
     title: String,
     trailing: String,
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    Surface(
+    NovaGlassCardSurface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(12.dp)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (selected) NovaColors.PurpleDeep else NovaColors.IndigoSurface,
-            focusedContainerColor = NovaColors.PurplePrimary
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = Border(
-                border = BorderStroke(1.dp, if (selected) NovaColors.VioletSoft else NovaColors.IndigoBorder),
-                shape = RoundedCornerShape(12.dp)
-            ),
-            focusedBorder = Border(
-                border = BorderStroke(2.dp, NovaColors.TextPrimary),
-                shape = RoundedCornerShape(12.dp)
-            )
-        )
+        selected = selected,
+        shape = RoundedCornerShape(14.dp),
+        focusedScale = 1.02f,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
@@ -1156,20 +1230,34 @@ private fun PanelOptionRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = NovaColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(18.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(novaBrandAccentBrush())
+                    )
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = NovaColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             if (trailing.isNotBlank()) {
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text = trailing,
                     style = MaterialTheme.typography.labelMedium,
-                    color = NovaColors.VioletTint
+                    color = if (selected) NovaColors.SignaturePink else NovaColors.VioletTint
                 )
             }
         }
@@ -1220,4 +1308,10 @@ private fun LiveChannelsPanel(
             )
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

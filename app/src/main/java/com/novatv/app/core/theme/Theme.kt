@@ -5,7 +5,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
 
 private val NovaDarkColorScheme = darkColorScheme(
-    primary = NovaColors.PurplePrimary,
+    primary = NovaColors.SignatureViolet,
     onPrimary = NovaColors.TextPrimary,
     primaryContainer = NovaColors.PurpleDeep,
     onPrimaryContainer = NovaColors.VioletTint,
@@ -13,7 +13,7 @@ private val NovaDarkColorScheme = darkColorScheme(
     onSecondary = NovaColors.Obsidian,
     secondaryContainer = NovaColors.IndigoElevated,
     onSecondaryContainer = NovaColors.TextPrimary,
-    tertiary = NovaColors.VioletTint,
+    tertiary = NovaColors.SignaturePink,
     onTertiary = NovaColors.Obsidian,
     background = NovaColors.Obsidian,
     onBackground = NovaColors.TextPrimary,
@@ -21,8 +21,8 @@ private val NovaDarkColorScheme = darkColorScheme(
     onSurface = NovaColors.TextPrimary,
     surfaceVariant = NovaColors.IndigoElevated,
     onSurfaceVariant = NovaColors.TextSecondary,
-    border = NovaColors.IndigoBorder,
-    borderVariant = NovaColors.FocusBorder
+    border = NovaColors.GlassBorderSubtle,
+    borderVariant = NovaColors.GlassBorderBright
 )
 
 @Composable
