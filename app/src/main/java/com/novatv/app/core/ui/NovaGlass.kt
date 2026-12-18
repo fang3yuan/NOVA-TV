@@ -269,7 +269,8 @@ fun NovaGlassModalContainer(
             shape = shape,
             ambientColor = Color.Black.copy(alpha = 0.8f),
             spotColor = NovaColors.SignatureViolet.copy(alpha = 0.22f)
-        ),
-        content = content
-    )
+        )
+    ) {
+        content()
+    }
 }

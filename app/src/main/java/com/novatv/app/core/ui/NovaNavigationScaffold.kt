@@ -54,7 +54,6 @@ fun NovaNavigationScaffold(
 ) {
     NavigationDrawer(
         drawerState = drawerState,
-        scrimColor = NovaColors.ScrimDark,
         drawerContent = { drawerValue ->
             val isExpanded = drawerValue == DrawerValue.Open
             NovaDrawerContent(
